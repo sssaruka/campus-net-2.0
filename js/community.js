@@ -1,38 +1,21 @@
 /* ============================================================
-   社区练习页脚本（T2 发帖渲染 + T3 搜索筛选）
-   核心思路：
-     - posts 数组是唯一数据源（存 localStorage）
-     - 页面上看到的一切都是 render() 从数组画出来的
-     - 发帖 = 往数组头部加一条 → 重新 render
-     - 搜索/筛选 = 不改数组，只改「这次要展示哪些」再 render
+   校园社区列表页（v2 全站版）
+   - 数据来自 api.posts.list（只含已发布）
+   - 发帖需登录（Auth），提交后进入待审核，提示「待审核」
+   - 搜索（300ms 防抖）+ 版块筛选在本地对已取回列表过滤
+   - 帖子卡片点击进入 post.html?id=xxx
    ============================================================ */
 (function () {
   'use strict';
 
-  var STORE_KEY = 'campus_net_2_community_v1';
+  var state = { posts: [], loaded: false, keyword: '', board: '全部' };
 
-  var state = {
-    posts: [],        /* 全部帖子 */
-    keyword: '',      /* 搜索关键词 */
-    board: '全部'     /* 版块筛选 */
-  };
-
-  /* ---------- 读写 localStorage ---------- */
-  function load() {
-    try {
-      var raw = localStorage.getItem(STORE_KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch (e) {
-      return [];      /* 数据损坏时当作空列表，不报错 */
-    }
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state.posts)); } catch (e) {}
-  }
-
-  /* ---------- 相对时间：<60s 刚刚 / <60min x 分钟前 / 今年 MM-DD / 跨年 YYYY-MM-DD ---------- */
   function timeAgo(ts) {
     var diff = Math.floor((Date.now() - ts) / 1000);
     if (diff < 60) return '刚刚';
@@ -44,7 +27,14 @@
     return d.getFullYear() + '-' + mm + '-' + dd;
   }
 
-  /* ---------- T3：把搜索 + 版块筛选叠加起来，返回「这次要展示的帖子」 ---------- */
+  function renderAuthorRow() {
+    var box = document.getElementById('authorRow');
+    var u = Auth.current();
+    box.innerHTML = u
+      ? '<label>发帖人</label><p class="author-line">👋 你好，<b>' + esc(u.nickname) + '</b>（发布后待管理员审核）</p>'
+      : '<label>发帖人</label><p class="author-line">⛔ 发帖需先 <a href="' + Auth.loginUrl('community.html') + '">登录</a></p>';
+  }
+
   function visiblePosts() {
     var kw = state.keyword.trim().toLowerCase();
     return state.posts.filter(function (p) {
@@ -56,67 +46,75 @@
     });
   }
 
-  /* ---------- T2：渲染列表（map + 模板字符串，不手写重复 HTML） ---------- */
   function render() {
     var box = document.getElementById('postList');
     var list = visiblePosts();
-
     if (!list.length) {
-      /* 空状态：一个帖子都没有 vs 搜出来了 0 条，文案不同 */
       box.innerHTML = '<div class="list-state">' +
-        (state.posts.length ? '没找到相关内容' : '还没有帖子，来发第一条吧') +
+        (state.posts.length ? '没找到相关内容' : (state.loaded ? '还没有帖子，来发第一条吧' : '加载中…')) +
         '</div>';
       return;
     }
-
     box.innerHTML = list.map(function (p) {
-      return '<article class="community-post">' +
+      var meta = p.meta ? esc(p.meta) + ' · ' : '';
+      return '<article class="community-post" data-id="' + esc(p.id) + '">' +
                '<div class="post-top">' +
                  '<span class="tag tag-blue">' + esc(p.board) + '</span>' +
                  '<span class="post-author">' + esc(p.author) + '</span>' +
-                 '<span class="post-time">' + timeAgo(p.time) + '</span>' +
+                 '<span class="post-time">' + timeAgo(p.createdAt) + '</span>' +
                '</div>' +
                '<div class="post-title">' + esc(p.title) + '</div>' +
                '<div class="post-content">' + esc(p.content) + '</div>' +
+               '<div class="post-foot">' + meta + (p.replies ? p.replies.length : 0) + ' 回帖 · 查看详情 →</div>' +
              '</article>';
     }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.community-post'), function (card) {
+      card.onclick = function () { location.href = 'post.html?id=' + encodeURIComponent(card.getAttribute('data-id')); };
+    });
   }
 
-  function esc(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function fetchList() {
+    document.getElementById('postList').innerHTML = '<div class="list-state">加载中…</div>';
+    api.posts.list({}).then(function (res) {
+      if (res.ok) { state.posts = res.data.list; state.loaded = true; render(); }
+      else document.getElementById('postList').innerHTML = '<div class="list-state">加载失败，请刷新重试</div>';
+    });
   }
 
-  /* ---------- T2：发帖 = 加到数组最前面 → 保存 → 重新渲染 ---------- */
+  /* ---------- 发帖：需登录 → 提交 → 待审核提示 ---------- */
   document.getElementById('postForm').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (!Auth.requireLogin()) return;
 
     var board = document.getElementById('postBoard').value;
-    var author = document.getElementById('postAuthor').value.trim();
     var title = document.getElementById('postTitle').value.trim();
     var content = document.getElementById('postContent').value.trim();
+    var tip = document.getElementById('postTip');
+    var fail = document.getElementById('postFail');
+    tip.classList.remove('show');
+    fail.classList.remove('show');
 
-    if (!author || !title || !content) return;   /* 练习页从简：必填靠 placeholder 约束 */
+    if (!title || !content) {
+      fail.textContent = '标题与正文都不能为空';
+      fail.classList.add('show');
+      return;
+    }
 
-    state.posts.unshift({                        /* unshift：插到最前面 = 最新在上 */
-      id: 'p_' + Date.now(),
-      board: board,
-      author: author,
-      title: title,
-      content: content,
-      time: Date.now()
+    api.posts.create({ board: board, title: title, content: content }).then(function (res) {
+      if (res.ok) {
+        tip.textContent = '📤 ' + res.data.message + '，通过后对所有人可见';
+        tip.classList.add('show');
+        document.getElementById('postTitle').value = '';
+        document.getElementById('postContent').value = '';
+      } else {
+        fail.textContent = res.message;   /* 未登录 / 禁言 等 */
+        fail.classList.add('show');
+      }
     });
-    save();
-    render();
-
-    document.getElementById('postTitle').value = '';
-    document.getElementById('postContent').value = '';
   });
 
-  /* ---------- T3：实时搜索（input 事件 + 300ms 防抖） ---------- */
+  /* ---------- 实时搜索（input + 300ms 防抖） ---------- */
   var debounceTimer = null;
-
   document.getElementById('searchInput').addEventListener('input', function () {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(function () {
@@ -130,11 +128,7 @@
     render();
   });
 
-  /* ---------- 启动：模拟 300ms 异步加载，先显示「加载中…」 ---------- */
-  document.getElementById('postList').innerHTML = '<div class="list-state">加载中…</div>';
-
-  setTimeout(function () {
-    state.posts = load();
-    render();
-  }, 300);
+  Auth.mountNavbar();
+  renderAuthorRow();
+  fetchList();
 })();

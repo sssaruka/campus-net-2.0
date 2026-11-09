@@ -32,7 +32,11 @@ function seedScriptOf(seed) {
   return s;
 }
 
-function makeDom(file, seed) {
+function makeDom(fileWithSearch, seed) {
+  /* 支持 'post.html?id=t1' 形式：拆出查询串拼进 JSDOM 的 url，location.search 才有值 */
+  const parts = fileWithSearch.split('?');
+  const file = parts[0];
+  const search = parts[1] ? '?' + parts[1] : '';
   const vc = new VirtualConsole();
   const errors = [];
   vc.on('jsdomError', (e) => errors.push(e.message));
@@ -41,7 +45,7 @@ function makeDom(file, seed) {
   html = html.replace('<head>', '<head><script>' + seedScriptOf(seed) + '</script>');
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
-    url: 'http://localhost/',
+    url: 'http://localhost/' + file + search,
     pretendToBeVisual: true,
     virtualConsole: vc
   });
@@ -226,71 +230,112 @@ function check(name, cond, extra) {
   check('T4 未注册邮箱 → 提示先注册',
     rd4.getElementById('failBox').textContent.indexOf('尚未注册') > -1);
 
-  /* ================= T2/T3 社区页 ================= */
-  const c = await makeDom('community.html');
-  const cd = c.dom.window.document;
+  /* ================= T2/T3 社区页（v2：发帖需登录 + 先审后现 + 详情回帖） ================= */
+  /* 准备：默认种子、清空 posts，用王同学会话登录 */
+  const seedBase = await loadScript(['js/api.js'], { seedScript: 'localStorage.clear();window.__API_DELAY__=0;' });
+  const emptyPosts = JSON.stringify(Object.assign({}, seedBase.dom.window.api.db.get(), { posts: [] }));
+  const wangSession2 = JSON.stringify({ userId: 'u2', loginAt: Date.now() });
+
+  const c = await makeDom('community.html', { apiDelay: 0, keys: { campus_net_2_db_v2: emptyPosts, campus_net_2_session: wangSession2 } });
+  const cd = c.dom.window.document, w1 = c.dom.window;
   check('T2 社区页无脚本错误', c.errors.length === 0, c.errors.join(' | '));
+  await sleep(150);
+  check('T2 登录用户显示发帖人昵称', cd.getElementById('authorRow').textContent.indexOf('王同学') > -1);
+  check('T2 无帖子显示空状态', cd.getElementById('postList').textContent.indexOf('还没有帖子') > -1);
 
-  await sleep(400);   /* 等 300ms 模拟加载 */
-  check('T2 首次进入（无数据）显示空状态',
-    cd.getElementById('postList').textContent.indexOf('还没有帖子') > -1);
-
-  /* 连发 3 条，最新在上（倒序） */
+  /* 连发 3 条 → 全部待审核：列表不变 + 提示条 */
   const titles = ['第一条帖子', '第二条帖子', '第三条帖子'];
   for (const t of titles) {
-    cd.getElementById('postAuthor').value = '小郑';
     cd.getElementById('postTitle').value = t;
     cd.getElementById('postContent').value = '内容：' + t + '，包含 keyword123';
-    cd.getElementById('postForm').dispatchEvent(new c.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    cd.getElementById('postForm').dispatchEvent(new w1.Event('submit', { bubbles: true, cancelable: true }));
     await sleep(30);
   }
-  const order = Array.from(cd.querySelectorAll('.post-title')).map((el) => el.textContent);
-  check('T2 连发 3 条 → 倒序（最新在上）',
-    order[0] === '第三条帖子' && order[2] === '第一条帖子', order.join(' / '));
-  check('T2 用模板渲染出 3 个 article', cd.querySelectorAll('.community-post').length === 3);
+  check('T2 连发 3 条 → 提示待审核', cd.getElementById('postTip').textContent.indexOf('待管理员审核') > -1);
+  check('T2 待审核帖子前台不可见', cd.querySelectorAll('.community-post').length === 0);
 
-  /* 刷新后仍在 */
-  const dumpedPosts = c.dom.window.localStorage.getItem('campus_net_2_community_v1');
-  const c2 = await makeDom('community.html', { key: 'campus_net_2_community_v1', val: dumpedPosts });
-  const cd2 = c2.dom.window.document;
-  await sleep(400);
-  check('T2 刷新后 3 条帖子仍在', cd2.querySelectorAll('.community-post').length === 3);
+  /* 管理员在另一「会话」通过（模拟后台审核；管理权限路径由 A2 覆盖）。
+     注意：必须直接改 api 的内存缓存再 save()——先改 localStorage 再 save 会被旧缓存覆盖 */
+  w1.api.db.get().posts.forEach(function (p) { p.status = 'approved'; });
+  w1.api.db.save();
 
-  /* T3 实时搜索（input 事件 + 防抖 300ms） */
+  /* 刷新（新 DOM + 同一 db）→ 3 条倒序 + 持久化 */
+  const c2 = await makeDom('community.html', { apiDelay: 0, keys: { campus_net_2_db_v2: w1.localStorage.getItem('campus_net_2_db_v2') } });
+  const cd2 = c2.dom.window.document, w2 = c2.dom.window;
+  await sleep(150);
+  const order = Array.from(cd2.querySelectorAll('.post-title')).map((el) => el.textContent);
+  check('T2 审核通过后刷新 → 3 条倒序（最新在上）',
+    order.length === 3 && order[0] === '第三条帖子' && order[2] === '第一条帖子', order.join(' / '));
+  check('T2 模板渲染出 3 个 article', cd2.querySelectorAll('.community-post').length === 3);
+
+  /* T3 实时搜索（input + 300ms 防抖 + trim） */
   const search = cd2.getElementById('searchInput');
   search.value = 'keyword123';
-  search.dispatchEvent(new c2.dom.window.Event('input', { bubbles: true }));
+  search.dispatchEvent(new w2.Event('input', { bubbles: true }));
   await sleep(50);
-  check('T3 防抖期间未过滤（还在等 300ms）', cd2.querySelectorAll('.community-post').length === 3);
+  check('T3 防抖期间未过滤', cd2.querySelectorAll('.community-post').length === 3);
   await sleep(350);
   check('T3 关键词命中正文 → 3 条都显示', cd2.querySelectorAll('.community-post').length === 3);
-
   search.value = '第二条';
-  search.dispatchEvent(new c2.dom.window.Event('input', { bubbles: true }));
+  search.dispatchEvent(new w2.Event('input', { bubbles: true }));
   await sleep(400);
   const filtered = Array.from(cd2.querySelectorAll('.post-title')).map((el) => el.textContent);
   check('T3 关键词过滤只剩 1 条', filtered.length === 1 && filtered[0] === '第二条帖子');
-
-  search.value = '   ';   /* 只有空格 → trim 后等于没搜 */
-  search.dispatchEvent(new c2.dom.window.Event('input', { bubbles: true }));
+  search.value = '   ';
+  search.dispatchEvent(new w2.Event('input', { bubbles: true }));
   await sleep(400);
-  check('T3 纯空格关键词 trim 后恢复全部', cd2.querySelectorAll('.community-post').length === 3);
+  check('T3 纯空格 trim 后恢复全部', cd2.querySelectorAll('.community-post').length === 3);
 
-  /* 版块筛选：发帖表单默认版块是「二手交易」，筛「失物招领」应为 0 条 */
+  /* 版块筛选 */
   const bf = cd2.getElementById('boardFilter');
   bf.value = '失物招领';
-  bf.dispatchEvent(new c2.dom.window.Event('change', { bubbles: true }));
+  bf.dispatchEvent(new w2.Event('change', { bubbles: true }));
   await sleep(50);
-  check('T3 版块筛选无匹配 → 显示「没找到相关内容」',
+  check('T3 版块筛选无匹配 → 没找到相关内容',
     cd2.querySelectorAll('.community-post').length === 0 &&
     cd2.getElementById('postList').textContent.indexOf('没找到相关内容') > -1);
+  bf.value = '全部';
+  bf.dispatchEvent(new w2.Event('change', { bubbles: true }));
 
-  /* 清空 localStorage → 空状态不报错 */
-  const c3 = await makeDom('community.html');
+  /* 清空 db → 空状态不报错 */
+  const c3 = await makeDom('community.html', {
+    apiDelay: 0,
+    keys: { campus_net_2_db_v2: JSON.stringify(Object.assign({}, JSON.parse(w1.localStorage.getItem('campus_net_2_db_v2')), { posts: [] })) }
+  });
   const cd3 = c3.dom.window.document;
-  await sleep(400);
-  check('T2 清空 localStorage → 空状态而非报错',
+  await sleep(150);
+  check('T2 清空数据 → 空状态而非报错',
     c3.errors.length === 0 && cd3.getElementById('postList').textContent.indexOf('还没有帖子') > -1);
+
+  /* ================= T5 帖子详情页 post.html ================= */
+  /* 用种子数据的 t1（已发布、2 条回帖） */
+  const defaultDbJson = JSON.stringify(seedBase.dom.window.api.db.get());
+  const p2 = await makeDom('post.html?id=t1', { apiDelay: 0, keys: { campus_net_2_db_v2: defaultDbJson } });
+  const pd2 = p2.dom.window.document;
+  await sleep(150);
+  check('T5 详情页渲染帖子', p2.errors.length === 0 &&
+    pd2.getElementById('postDetail').textContent.indexOf('九成新自行车') > -1);
+  check('T5 渲染 2 条既有回帖', pd2.querySelectorAll('.reply-item').length === 2);
+  check('T5 未登录显示去登录提示', pd2.body.textContent.indexOf('登录') > -1 && pd2.getElementById('replyForm').classList.contains('reply-hidden'));
+
+  /* 登录后回帖 → 立即上墙 */
+  const p3 = await makeDom('post.html?id=t1', {
+    apiDelay: 0,
+    keys: { campus_net_2_db_v2: defaultDbJson, campus_net_2_session: wangSession2 }
+  });
+  const pd3 = p3.dom.window.document, pw3 = p3.dom.window;
+  await sleep(150);
+  check('T5 登录后显示回帖框', !pd3.getElementById('replyForm').classList.contains('reply-hidden'));
+  pd3.getElementById('replyContent').value = '我想要这台车！';
+  pd3.getElementById('replyForm').dispatchEvent(new pw3.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(150);
+  check('T5 回帖立即上墙', pd3.querySelectorAll('.reply-item').length === 3 &&
+    pd3.getElementById('replyList').textContent.indexOf('我想要这台车') > -1);
+
+  /* 帖子不存在 */
+  const p4 = await makeDom('post.html?id=nope', { apiDelay: 0, keys: { campus_net_2_db_v2: defaultDbJson } });
+  await sleep(150);
+  check('T5 帖子不存在提示', p4.dom.window.document.getElementById('postDetail').textContent.indexOf('不存在') > -1);
 
   /* ================= A0 api 核心：存储 + auth ================= */
   const a = await loadScript(['js/api.js'], { seedScript: 'localStorage.clear();window.__API_DELAY__=0;' });

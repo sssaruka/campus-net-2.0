@@ -18,10 +18,12 @@
       </a>
       <nav class="nav-links">
         <a href="index.html">首页</a>
-        <a href="register.html">注册练习页</a>
+        <a href="paths.html">企微路径</a>
+        <a href="exams.html">真题资源</a>
+        <a href="community.html" class="active">校园社区</a>
       </nav>
       <div class="user-actions">
-        <a href="index.html" class="btn btn-outline">← 返回首页</a>
+        <span data-auth-slot></span>
       </div>
     </div>
   </header>
@@ -29,7 +31,7 @@
   <div class="page-wrap wide">
 
     <h1 class="page-title">校园社区</h1>
-    <p class="page-sub">发帖立即上墙 · 数据存在浏览器本地 · 支持实时搜索和版块筛选</p>
+    <p class="page-sub">发帖需登录 · 提交后待管理员审核 · 支持实时搜索和版块筛选</p>
 
     <!-- 发帖表单 -->
     <form class="form-card post-form" id="postForm" novalidate>
@@ -42,10 +44,7 @@
             <option>学习交流</option>
           </select>
         </div>
-        <div class="form-row">
-          <label for="postAuthor">昵称</label>
-          <input class="form-input" type="text" id="postAuthor" placeholder="你的昵称">
-        </div>
+        <div class="form-row span2" id="authorRow"></div>
         <div class="form-row span2">
           <label for="postTitle">标题</label>
           <input class="form-input" type="text" id="postTitle" placeholder="一句话说清主题">
@@ -55,6 +54,8 @@
           <textarea class="form-input" id="postContent" placeholder="详细说说……"></textarea>
         </div>
       </div>
+      <p class="form-success" id="postTip"></p>
+      <p class="form-fail" id="postFail"></p>
       <button type="submit" class="btn-submit">发 布</button>
     </form>
 
@@ -74,6 +75,8 @@
 
   </div>
 
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/community.js"></script>
 </body>
 </html>
