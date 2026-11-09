@@ -253,6 +253,157 @@
     }
   };
 
+  /* ================= paths（公开，只读） ================= */
+  api.paths = {
+    list: function (q) {
+      return delay().then(function () {
+        q = q || {};
+        var kw = (q.keyword || '').trim().toLowerCase();
+        var list = db.list('paths')
+          .filter(function (p) { return p.status === 'online'; })
+          .filter(function (p) { return !q.category || q.category === '全部' || p.category === q.category; })
+          .filter(function (p) { return !kw || (p.name + ' ' + p.route).toLowerCase().indexOf(kw) > -1; })
+          .sort(function (a, b) { return (b.views || 0) - (a.views || 0); });
+        var cats = [];
+        db.list('paths').forEach(function (p) {
+          if (p.status === 'online' && p.category && cats.indexOf(p.category) < 0) cats.push(p.category);
+        });
+        return ok({ list: list, categories: cats });
+      });
+    }
+  };
+
+  /* ================= exams（浏览公开，上传/下载需登录） ================= */
+  api.exams = {
+    list: function (q) {
+      return delay().then(function () {
+        q = q || {};
+        var kw = (q.keyword || '').trim().toLowerCase();
+        var list = db.list('exams')
+          .filter(function (e) { return e.status === 'approved' && e.visible; })
+          .filter(function (e) { return !q.category || q.category === '全部' || e.category === q.category; })
+          .filter(function (e) { return !kw || (e.course + ' ' + e.title + ' ' + e.category + ' ' + e.term).toLowerCase().indexOf(kw) > -1; })
+          .sort(function (a, b) { return (b.downloads || 0) - (a.downloads || 0); });
+        return ok({ list: list, categories: db.list('categories').slice() });
+      });
+    },
+
+    upload: function (data) {
+      return delay().then(function () {
+        var g = gateWrite();
+        if (g.msg) return fail(g.msg);
+        data = data || {};
+        if (!data.file || !data.file.name) return fail('请先选择文件');
+        if (!data.title || !data.course) return fail('请填写资源标题与课程名称');
+        if (data.file.kind === 'image') {
+          if (!data.file.dataUrl) return fail('图片读取失败，请重新选择');
+          if ((data.file.size || 0) > IMG_MAX_BYTES) return fail('图片过大，请压缩到 1MB 以内后重试');
+        }
+        var cats = db.list('categories');
+        var e = db.add('exams', {
+          title: data.title, course: data.course,
+          term: data.term || '', category: data.category || cats[0] || '未分类',
+          uploaderId: g.user.id, uploader: g.user.nickname,
+          downloads: 0, likes: 0, status: 'pending', visible: false,
+          date: db.today(),
+          file: {
+            kind: data.file.kind === 'image' ? 'image' : 'meta',
+            name: data.file.name, size: data.file.size || 0,
+            dataUrl: data.file.kind === 'image' ? data.file.dataUrl : undefined
+          }
+        });
+        return ok({ id: e.id, message: '已提交，待管理员审核' });
+      });
+    },
+
+    download: function (id) {
+      return delay().then(function () {
+        var g = gateWrite();
+        if (g.msg) return fail(g.msg);
+        var e = db.find('exams', id);
+        if (!e || e.status !== 'approved' || !e.visible) return fail('资源不存在或未公开展示');
+        db.update('exams', id, { downloads: (e.downloads || 0) + 1 });
+        return ok({ id: e.id, title: e.title, course: e.course, file: e.file });
+      });
+    }
+  };
+
+  /* ================= posts（浏览公开，发帖/回帖需登录） ================= */
+  var BOARDS = ['二手交易', '失物招领', '学习交流'];
+
+  api.posts = {
+    list: function (q) {
+      return delay().then(function () {
+        q = q || {};
+        var kw = (q.keyword || '').trim().toLowerCase();
+        var list = db.list('posts')
+          .filter(function (p) { return p.status === 'approved'; })
+          .filter(function (p) { return !q.board || q.board === '全部' || p.board === q.board; })
+          .filter(function (p) { return !kw || (p.title + ' ' + p.content + ' ' + p.author).toLowerCase().indexOf(kw) > -1; })
+          .sort(function (a, b) { return b.createdAt - a.createdAt; });
+        return ok({ list: list, boards: ['全部'].concat(BOARDS) });
+      });
+    },
+
+    get: function (id) {
+      return delay().then(function () {
+        var p = db.find('posts', id);
+        if (!p || p.status !== 'approved') return fail('帖子不存在或已被删除');
+        return ok({ post: p });
+      });
+    },
+
+    create: function (data) {
+      return delay().then(function () {
+        var g = gateSpeak();
+        if (g.msg) return fail(g.msg);
+        data = data || {};
+        if (!data.title || !data.content) return fail('标题与正文都不能为空');
+        if (BOARDS.indexOf(data.board) < 0) return fail('请选择版块');
+        var p = db.add('posts', {
+          board: data.board, title: data.title, content: data.content,
+          meta: data.meta || '', authorId: g.user.id, author: g.user.nickname,
+          status: 'pending', createdAt: Date.now(), replies: []
+        });
+        return ok({ id: p.id, message: '已提交，待管理员审核' });
+      });
+    },
+
+    reply: function (id, data) {
+      return delay().then(function () {
+        var g = gateSpeak();
+        if (g.msg) return fail(g.msg);
+        var p = db.find('posts', id);
+        if (!p || p.status !== 'approved') return fail('帖子不存在或已被删除');
+        if (!data || !data.content || !data.content.trim()) return fail('回帖内容不能为空');
+        p.replies.push({
+          id: db.uid('r'), authorId: g.user.id, author: g.user.nickname,
+          content: data.content.trim(), createdAt: Date.now()
+        });
+        db.save();
+        return ok({ post: p });
+      });
+    }
+  };
+
+  /* ================= site：首页聚合（公开） ================= */
+  api.site = {
+    home: function () {
+      return delay().then(function () {
+        var d = readDB();
+        return ok({
+          announce: d.announce.slice(),
+          quick: d.quick.filter(function (q) { return q.enabled !== false; })
+                        .sort(function (a, b) { return (a.order || 0) - (b.order || 0); }),
+          categories: d.categories.slice(),
+          paths: d.paths.filter(function (p) { return p.status === 'online'; }),
+          exams: d.exams.filter(function (e) { return e.status === 'approved' && e.visible; }),
+          posts: d.posts.filter(function (p) { return p.status === 'approved'; })
+        });
+      });
+    }
+  };
+
   readDB();   /* 模块加载即播种：打开页面就有数据库，无需等第一次接口调用 */
 
   global.api = api;

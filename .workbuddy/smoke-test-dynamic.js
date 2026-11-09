@@ -327,6 +327,83 @@ function check(name, cond, extra) {
   const me2 = await api0.auth.me();
   check('A0 登出后 me 返回 null', me2.ok === true && me2.data === null);
 
+  /* ================= A1 内容接口：paths / exams / posts / site ================= */
+  const b = await loadScript(['js/api.js'], { seedScript: 'localStorage.clear();window.__API_DELAY__=0;' });
+  const bw = b.dom.window, apiA = bw.api;
+
+  /* paths.list */
+  const pl = await apiA.paths.list({});
+  check('A1 paths.list 只含上架路径', pl.ok && pl.data.list.length === 5);
+  check('A1 paths.list 返回分类列表', pl.data.categories.indexOf('教务学习') > -1);
+  const pl2 = await apiA.paths.list({ category: '教务学习' });
+  check('A1 paths 分类过滤', pl2.data.list.length === 1 && pl2.data.list[0].name === '学生请假申请');
+  const pl3 = await apiA.paths.list({ keyword: '报修' });
+  check('A1 paths 关键词搜索', pl3.data.list.length === 1 && pl3.data.list[0].id === 'p2');
+
+  /* exams.list：approved + visible = e1..e4 */
+  const el = await apiA.exams.list({});
+  check('A1 exams.list 只含已通过且展示', el.ok && el.data.list.length === 4);
+  const el2 = await apiA.exams.list({ category: '高等数学' });
+  check('A1 exams 分类过滤', el2.data.list.length === 1 && el2.data.list[0].id === 'e1');
+
+  /* exams.upload：未登录拦截；图片实存进 pending；超 1MB 拒绝；非图片登记元信息 */
+  const up0 = await apiA.exams.upload({ title: 't', course: 'c', term: 'x', file: { kind: 'meta', name: 'a.pdf', size: 1 } });
+  check('A1 未登录上传被拦', up0.ok === false && up0.message.indexOf('请先登录') > -1);
+  await apiA.auth.login({ email: 'wang@demo.edu', password: '12345678' });
+  const up1 = await apiA.exams.upload({ title: '操作系统期末卷', course: '操作系统', term: '2024-2025 第一学期', category: '数据结构', file: { kind: 'image', name: 'os.png', size: 900, dataUrl: 'data:image/png;base64,xxx' } });
+  check('A1 图片上传成功 → pending', up1.ok && up1.data.id);
+  const up2 = await apiA.exams.upload({ title: 't', course: 'c', file: { kind: 'image', name: 'big.png', size: 2 * 1048576, dataUrl: 'data:image/png;base64,xxx' } });
+  check('A1 超 1MB 图片被拒', up2.ok === false && up2.message.indexOf('1MB') > -1);
+  const up3 = await apiA.exams.upload({ title: 't', course: 'c', file: { kind: 'meta', name: 'a.pdf', size: 3000000 } });
+  check('A1 非图片仅登记元信息', up3.ok === true);
+  const up4 = await apiA.exams.upload({ title: 't', course: 'c', file: null });
+  check('A1 未选文件被拦', up4.ok === false && up4.message.indexOf('请先选择文件') > -1);
+  const el3 = await apiA.exams.list({});
+  check('A1 待审核资源不出现在列表', el3.data.list.length === 4);
+
+  /* exams.download：计数 + 未登录拦截 */
+  const dl0 = await apiA.exams.download('e1');
+  check('A1 登录后可下载图片真题', dl0.ok && dl0.data.file.kind === 'image' && dl0.data.file.dataUrl);
+  check('A1 下载后计数 +1', apiA.db.find('exams', 'e1').downloads === 357);
+  await apiA.auth.logout();
+  const dl1 = await apiA.exams.download('e1');
+  check('A1 未登录下载被拦', dl1.ok === false && dl1.message.indexOf('请先登录') > -1);
+
+  /* posts：列表 / 发帖审核闸门 / 回帖 */
+  const ps = await apiA.posts.list({});
+  check('A1 posts.list 只含已发布', ps.ok && ps.data.list.length === 8);
+  check('A1 posts.list 最新在上（倒序）', ps.data.list[0].id === 't1');
+  const ps2 = await apiA.posts.list({ board: '二手交易' });
+  check('A1 posts 版块过滤', ps2.data.list.length === 3);
+  const ps3 = await apiA.posts.list({ keyword: '自行车' });
+  check('A1 posts 关键词搜索命中标题/正文', ps3.data.list.length === 1 && ps3.data.list[0].id === 't1');
+  const pg = await apiA.posts.get('t1');
+  check('A1 posts.get 返回帖子与回帖', pg.ok && pg.data.post.replies.length === 2);
+  const pgBad = await apiA.posts.get('t9');
+  check('A1 被封禁帖子 404', pgBad.ok === false && pgBad.message.indexOf('不存在') > -1);
+  const pg404 = await apiA.posts.get('nope');
+  check('A1 不存在的帖子 404', pg404.ok === false);
+
+  await apiA.auth.login({ email: 'zhao@demo.edu', password: '12345678' });   /* 赵同学：禁言 */
+  const pc0 = await apiA.posts.create({ board: '学习交流', title: '禁言测试', content: 'x' });
+  check('A1 禁言用户不能发帖', pc0.ok === false && pc0.message.indexOf('禁言') > -1);
+  const pr0 = await apiA.posts.reply('t1', { content: '禁言测试' });
+  check('A1 禁言用户不能回帖', pr0.ok === false && pr0.message.indexOf('禁言') > -1);
+
+  await apiA.auth.login({ email: 'chen@demo.edu', password: '12345678' });
+  const pc1 = await apiA.posts.create({ board: '二手交易', title: '测试出书', content: '数据结构教材 10 元' });
+  check('A1 发帖成功进待审核', pc1.ok === true && pc1.data.message.indexOf('待') > -1);
+  const ps4 = await apiA.posts.list({});
+  check('A1 待审核帖子前台不可见', ps4.data.list.length === 8);
+  const pr1 = await apiA.posts.reply('t1', { content: '我想要！' });
+  check('A1 回帖立即可见', pr1.ok === true && pr1.data.post.replies.length === 3);
+
+  /* site.home：首页聚合 */
+  const home = await apiA.site.home();
+  check('A1 site.home 聚合首页数据', home.ok && home.data.paths.length === 5 &&
+    home.data.exams.length === 4 && home.data.posts.length === 8 &&
+    home.data.quick.length === 8 && home.data.announce.length === 3);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();
