@@ -404,6 +404,69 @@ function check(name, cond, extra) {
     home.data.exams.length === 4 && home.data.posts.length === 8 &&
     home.data.quick.length === 8 && home.data.announce.length === 3);
 
+  /* ================= A2 管理接口 ================= */
+  const ca = await loadScript(['js/api.js'], { seedScript: 'localStorage.clear();window.__API_DELAY__=0;' });
+  const cw = ca.dom.window, apiB = cw.api;
+
+  /* 非管理员全部被拦 */
+  const g0 = await apiB.admin.guard();
+  check('A2 未登录 guard 被拦', g0.ok === false && g0.message.indexOf('管理员') > -1);
+  await apiB.auth.login({ email: 'wang@demo.edu', password: '12345678' });
+  const g1 = await apiB.admin.guard();
+  check('A2 普通学生 guard 被拦', g1.ok === false);
+
+  /* 完整审核闭环：学生发帖 → 管理员通过 → 前台可见 */
+  const np = await apiB.posts.create({ board: '学习交流', title: '闭环测试帖', content: '内容' });
+  await apiB.auth.logout();
+  await apiB.auth.login({ email: 'admin@campus.edu', password: 'admin12345' });
+  const g2 = await apiB.admin.guard();
+  check('A2 管理员 guard 通过', g2.ok === true && g2.data.role === 'admin');
+  const rp = await apiB.admin.reviewPost(np.data.id, true);
+  check('A2 审核帖子通过', rp.ok === true);
+  const psA = await apiB.posts.list({});
+  check('A2 通过后前台可见', psA.data.list.some(function (p) { return p.id === np.data.id; }));
+
+  /* 驳回 / 封禁 / 恢复 / 删除 */
+  const np2 = await apiB.posts.create({ board: '学习交流', title: '将被驳回', content: 'x' });
+  await apiB.admin.reviewPost(np2.data.id, false);
+  const psB = await apiB.posts.list({});
+  check('A2 驳回后前台不可见', !psB.data.list.some(function (p) { return p.id === np2.data.id; }));
+  await apiB.admin.moderatePost(np.data.id, 'ban');
+  check('A2 封禁帖子', apiB.db.find('posts', np.data.id).status === 'banned');
+  await apiB.admin.moderatePost(np.data.id, 'restore');
+  check('A2 恢复帖子', apiB.db.find('posts', np.data.id).status === 'approved');
+  await apiB.admin.moderatePost(np.data.id, 'delete');
+  check('A2 删除帖子', apiB.db.find('posts', np.data.id) === null);
+
+  /* 删回帖 */
+  await apiB.admin.deleteReply('t1', 'r1');
+  check('A2 删除回帖', apiB.db.find('posts', 't1').replies.length === 1);
+
+  /* 真题审核与展示开关 */
+  await apiB.admin.reviewExam('e5', true);
+  check('A2 真题通过后可见', (await apiB.exams.list({})).data.list.length === 5);
+  await apiB.admin.toggleExamVisible('e5', false);
+  check('A2 展示开关下架', (await apiB.exams.list({})).data.list.length === 4);
+  await apiB.admin.toggleExamVisible('e5', true);
+  await apiB.admin.reviewExam('e5', false);
+  check('A2 驳回真题不可见', (await apiB.exams.list({})).data.list.length === 4);
+
+  /* 用户管理：禁言 / 封禁 / 恢复 / 角色 */
+  await apiB.admin.setUserStatus('u2', '禁言');
+  check('A2 设置禁言', apiB.db.find('users', 'u2').status === '禁言');
+  await apiB.admin.setUserStatus('u2', '正常');
+  await apiB.admin.setUserRole('u6', 'admin');
+  check('A2 设置角色', apiB.db.find('users', 'u6').role === 'admin');
+  await apiB.admin.setUserRole('u6', 'student');
+
+  /* 统计与存储用量 */
+  const st = await apiB.admin.stats();
+  check('A2 stats 返回概览统计', st.ok && typeof st.data.examsPending === 'number' && typeof st.data.users === 'number');
+  const su = await apiB.admin.storageUsage();
+  check('A2 storageUsage 返回用量', su.ok && su.data.total === 5242880 && su.data.percent >= 0);
+  const rs = await apiB.admin.reset();
+  check('A2 reset 恢复种子', rs.ok && apiB.db.get().posts.length === 11);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();

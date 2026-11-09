@@ -404,6 +404,119 @@
     }
   };
 
+  /* ================= admin（全部需要管理员会话） ================= */
+  function adminGate() {
+    var u = currentUser();
+    if (!u) return { msg: '需要管理员权限，请用管理员账号登录' };
+    if (u.role !== 'admin') return { msg: '需要管理员权限，请用管理员账号登录' };
+    return { user: u };
+  }
+  function adminFn(fn) {
+    return delay().then(function () {
+      var g = adminGate();
+      if (g.msg) return fail(g.msg);
+      return ok(fn(g.user));
+    });
+  }
+
+  api.admin = {
+    guard: function () { return adminFn(function (u) { return pubUser(u); }); },
+
+    reviewExam: function (id, pass) {
+      return adminFn(function () {
+        var e = db.find('exams', id);
+        if (!e) return { error: '资源不存在' };
+        db.update('exams', id, pass ? { status: 'approved', visible: true } : { status: 'rejected', visible: false });
+        return { id: id };
+      });
+    },
+
+    reviewPost: function (id, pass) {
+      return adminFn(function () {
+        var p = db.find('posts', id);
+        if (!p) return { error: '帖子不存在' };
+        db.update('posts', id, { status: pass ? 'approved' : 'banned' });
+        return { id: id };
+      });
+    },
+
+    moderatePost: function (id, action) {
+      return adminFn(function () {
+        var p = db.find('posts', id);
+        if (!p) return { error: '帖子不存在' };
+        if (action === 'ban') db.update('posts', id, { status: 'banned' });
+        else if (action === 'restore') db.update('posts', id, { status: 'approved' });
+        else if (action === 'delete') db.remove('posts', id);
+        else return { error: '未知操作' };
+        return { id: id, action: action };
+      });
+    },
+
+    deleteReply: function (postId, replyId) {
+      return adminFn(function () {
+        var p = db.find('posts', postId);
+        if (!p) return { error: '帖子不存在' };
+        p.replies = p.replies.filter(function (r) { return r.id !== replyId; });
+        db.save();
+        return { post: p };
+      });
+    },
+
+    toggleExamVisible: function (id, visible) {
+      return adminFn(function () {
+        db.update('exams', id, { visible: !!visible });
+        return { id: id, visible: !!visible };
+      });
+    },
+
+    setUserStatus: function (id, status) {
+      return adminFn(function () {
+        if (['正常', '禁言', '封禁'].indexOf(status) < 0) return { error: '非法状态' };
+        db.update('users', id, { status: status });
+        return { id: id, status: status };
+      });
+    },
+
+    setUserRole: function (id, role) {
+      return adminFn(function () {
+        if (['admin', 'student'].indexOf(role) < 0) return { error: '非法角色' };
+        db.update('users', id, { role: role });
+        return { id: id, role: role };
+      });
+    },
+
+    stats: function () {
+      return adminFn(function () {
+        var d = readDB();
+        var count = function (arr, fn) { return arr.filter(fn).length; };
+        return {
+          paths: d.paths.length,
+          pathsOnline: count(d.paths, function (p) { return p.status === 'online'; }),
+          exams: count(d.exams, function (e) { return e.status === 'approved'; }),
+          examsPending: count(d.exams, function (e) { return e.status === 'pending'; }),
+          examsHidden: count(d.exams, function (e) { return e.status === 'approved' && !e.visible; }),
+          posts: count(d.posts, function (p) { return p.status === 'approved'; }),
+          postsPending: count(d.posts, function (p) { return p.status === 'pending'; }),
+          postsBanned: count(d.posts, function (p) { return p.status === 'banned'; }),
+          users: d.users.length,
+          usersBanned: count(d.users, function (u) { return u.status !== '正常'; }),
+          quick: count(d.quick, function (q) { return q.enabled !== false; })
+        };
+      });
+    },
+
+    storageUsage: function () {
+      return adminFn(function () {
+        var bytes = 0;
+        try { bytes = (global.localStorage.getItem(DB_KEY) || '').length * 2; } catch (e) { bytes = 0; }
+        var total = 5 * 1024 * 1024;
+        return { used: bytes, total: total, percent: Math.min(100, Math.round(bytes / total * 100)) };
+      });
+    },
+
+    reset: function () { return adminFn(function () { db.reset(); return true; }); }
+  };
+
   readDB();   /* 模块加载即播种：打开页面就有数据库，无需等第一次接口调用 */
 
   global.api = api;
