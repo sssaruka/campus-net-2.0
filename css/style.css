@@ -1328,3 +1328,13 @@ textarea.form-input {
 .community-post .post-meta {
   margin-top: 8px;
 }
+
+/* ===== 全站导航栏登录态（auth.js 渲染） ===== */
+.auth-hello {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main, #2F4858);
+  margin-right: 10px;
+}

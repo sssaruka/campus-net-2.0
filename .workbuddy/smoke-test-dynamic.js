@@ -467,6 +467,33 @@ function check(name, cond, extra) {
   const rs = await apiB.admin.reset();
   check('A2 reset 恢复种子', rs.ok && apiB.db.get().posts.length === 11);
 
+  /* ================= A3 auth.js：会话助手 + 导航栏 ================= */
+  const au = await loadScript(['js/api.js', 'js/auth.js'], {
+    seedScript: 'localStorage.clear();window.__API_DELAY__=0;',
+    html: '<div class="user-actions"><span data-auth-slot></span><a href="admin.html" class="btn btn-primary">后台管理</a></div>'
+  });
+  const auw = au.dom.window, Auth0 = auw.Auth;
+  Auth0.mountNavbar();   /* auth.js 不会自动挂载，测试/页面需显式调用 */
+  check('A3 未登录 → 渲染登录链接',
+    Auth0 && au.dom.window.document.querySelector('[data-auth-slot]').innerHTML.indexOf('注册 / 登录') > -1);
+  check('A3 未登录 current 为 null', Auth0.current() === null);
+  check('A3 loginUrl 带当前页回跳参数', Auth0.loginUrl('community.html') === 'register.html?redirect=community.html');
+
+  await auw.api.auth.login({ email: 'wang@demo.edu', password: '12345678' });
+  Auth0.mountNavbar();
+  const slot = au.dom.window.document.querySelector('[data-auth-slot]');
+  check('A3 登录后 → 你好昵称 + 退出按钮',
+    slot.textContent.indexOf('你好，王同学') > -1 && !!slot.querySelector('#authLogout'));
+  check('A3 保留同容器内其他按钮', !!au.dom.window.document.querySelector('.user-actions .btn-primary'));
+  check('A3 登录后 current 拿到用户', Auth0.current() && Auth0.current().nickname === '王同学');
+
+  /* 点退出 → 回到登录链接 */
+  slot.querySelector('#authLogout').click();
+  await sleep(50);
+  Auth0.mountNavbar();
+  check('A3 退出后回到登录链接',
+    au.dom.window.document.querySelector('[data-auth-slot]').innerHTML.indexOf('注册 / 登录') > -1);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();
