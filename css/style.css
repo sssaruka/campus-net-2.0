@@ -1108,6 +1108,94 @@ textarea.form-input {
   cursor: not-allowed;
 }
 
+/* 密码框：显示/隐藏切换按钮（练习①） */
+.pwd-wrap {
+  position: relative;
+}
+
+.pwd-wrap .form-input {
+  padding-right: 44px;         /* 给右侧 👁 留位置 */
+}
+
+.pwd-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  padding: 4px 7px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-light);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.18s, background 0.18s;
+}
+
+.pwd-toggle:hover {
+  color: var(--primary-deep);
+  background: var(--side-bg);
+}
+
+/* 隐藏 Edge 自带的 👁（它只在密码框聚焦时出现，行为容易让人误会） */
+.form-input::-ms-reveal,
+.form-input::-ms-clear {
+  display: none;
+}
+
+/* 登录 / 注册 选项卡 */
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--side-bg);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 22px;
+}
+
+.auth-tab {
+  flex: 1;
+  border: none;
+  background: none;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--text-light);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.auth-tab.active {
+  background: var(--card);
+  color: var(--primary-deep);
+  box-shadow: var(--shadow);
+}
+
+/* 未选中的表单整块隐藏 */
+.auth-hidden {
+  display: none;
+}
+
+/* 表单底部「去注册 / 去登录」切换提示 */
+.switch-hint {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-light);
+  margin-top: 14px;
+}
+
+.switch-hint a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.switch-hint a:hover {
+  color: var(--primary-dark);
+}
+
 /* 成功 / 失败提示框 */
 .form-success {
   display: none;

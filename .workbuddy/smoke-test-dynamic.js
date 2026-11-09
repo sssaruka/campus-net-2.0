@@ -114,6 +114,83 @@ function check(name, cond, extra) {
     rd3.getElementById('failBox').classList.contains('show') &&
     rd3.getElementById('failBox').textContent.indexOf('已被注册') > -1);
 
+  /* ================= T4 登录 / 选项卡 / 密码 👁 切换 ================= */
+  const r4 = await makeDom('register.html');
+  const rd4 = r4.dom.window.document;
+  check('T4 页面无脚本错误', r4.errors.length === 0, r4.errors.join(' | '));
+  check('T4 默认显示登录表单（注册表单隐藏）',
+    !rd4.getElementById('loginForm').classList.contains('auth-hidden') &&
+    rd4.getElementById('regForm').classList.contains('auth-hidden') &&
+    rd4.getElementById('tabLogin').classList.contains('active'));
+
+  /* 密码 👁 切换：不依赖焦点，点一下变明文，再点变回密文 */
+  const tog = rd4.querySelector('.pwd-toggle[data-target="loginPassword"]');
+  tog.click();
+  check('T4 点 👁 → 密码变明文 + 图标换 🙈',
+    rd4.getElementById('loginPassword').type === 'text' && tog.textContent === '🙈');
+  tog.click();
+  check('T4 再点 👁 → 变回密文',
+    rd4.getElementById('loginPassword').type === 'password');
+
+  /* 注册框的 👁 同样能切（即使该框从没被聚焦过 —— 修复点） */
+  const tog2 = rd4.querySelector('.pwd-toggle[data-target="password"]');
+  tog2.click();
+  check('T4 注册密码框 👁 也可切换',
+    rd4.getElementById('password').type === 'text');
+  tog2.click();
+
+  /* 选项卡切换 */
+  rd4.getElementById('tabReg').click();
+  check('T4 点「注册」选项卡 → 注册表单显示',
+    !rd4.getElementById('regForm').classList.contains('auth-hidden') &&
+    rd4.getElementById('tabReg').classList.contains('active') &&
+    !rd4.getElementById('tabLogin').classList.contains('active'));
+  rd4.getElementById('tabLogin').click();
+
+  /* 空登录提交 → 2 条错误 */
+  rd4.getElementById('loginForm').dispatchEvent(new r4.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(20);
+  check('T4 空登录提交 → 2 条错误同时显示',
+    rd4.querySelectorAll('.form-error.show').length === 2 &&
+    rd4.getElementById('err-loginEmail').classList.contains('show'));
+
+  /* 先注册一个账号（写进假后台用户表），再走登录路径 */
+  rd4.getElementById('nickname').value = '小郑';
+  rd4.getElementById('email').value = 'login-test@example.com';
+  rd4.getElementById('password').value = 'abc12345';
+  rd4.getElementById('password2').value = 'abc12345';
+  rd4.getElementById('agree').checked = true;
+  rd4.getElementById('regForm').dispatchEvent(new r4.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(800);
+  check('T4 注册成功（为登录测试准备账号）',
+    rd4.getElementById('successBox').classList.contains('show'));
+
+  /* 密码错误 */
+  rd4.getElementById('loginEmail').value = 'login-test@example.com';
+  rd4.getElementById('loginPassword').value = 'wrong99999';
+  rd4.getElementById('loginForm').dispatchEvent(new r4.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(800);
+  check('T4 密码错误 → 显示后台 message',
+    rd4.getElementById('failBox').classList.contains('show') &&
+    rd4.getElementById('failBox').textContent.indexOf('不正确') > -1);
+
+  /* 账密正确 → 登录成功 */
+  rd4.getElementById('loginPassword').value = 'abc12345';
+  rd4.getElementById('loginPassword').dispatchEvent(new r4.dom.window.Event('input', { bubbles: true }));
+  rd4.getElementById('loginForm').dispatchEvent(new r4.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(800);
+  check('T4 正确账密 → 登录成功 + 用户条显示',
+    rd4.getElementById('successBox').textContent.indexOf('登录成功') > -1 &&
+    rd4.getElementById('userBanner').textContent.indexOf('已登录用户') > -1);
+
+  /* 未注册邮箱 */
+  rd4.getElementById('loginEmail').value = 'nobody@example.com';
+  rd4.getElementById('loginEmail').dispatchEvent(new r4.dom.window.Event('input', { bubbles: true }));
+  rd4.getElementById('loginForm').dispatchEvent(new r4.dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(800);
+  check('T4 未注册邮箱 → 提示先注册',
+    rd4.getElementById('failBox').textContent.indexOf('尚未注册') > -1);
+
   /* ================= T2/T3 社区页 ================= */
   const c = await makeDom('community.html');
   const cd = c.dom.window.document;

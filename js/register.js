@@ -1,25 +1,30 @@
 /* ============================================================
-   注册页脚本（T1）
-   流程：提交 → 5 项 JS 校验 → 通过后调假后台 api.register
+   登录 / 注册页脚本（T1）
+   结构：默认显示「登录」选项卡；没有账号点「去注册」切换
+   流程：提交 → JS 校验 → 通过后调假后台 api.login / api.register
         → 成功存 localStorage / 失败显示后台 message
    校验规则：
-     1. 昵称必填，2～16 个字符
-     2. 邮箱格式正确
-     3. 密码 ≥ 8 位，且同时包含字母和数字
-     4. 两次密码一致
-     5. 必须勾选协议
+     登录：1. 邮箱必填且格式正确  2. 密码必填
+     注册：1. 昵称必填，2～16 个字符
+           2. 邮箱格式正确
+           3. 密码 ≥ 8 位，且同时包含字母和数字
+           4. 两次密码一致
+           5. 必须勾选协议
    ============================================================ */
 (function () {
   'use strict';
 
-  var USER_KEY = 'campus_net_2_reg_user';
+  var USER_KEY = 'campus_net_2_reg_user';   /* 当前已登录用户（session） */
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   var form = document.getElementById('regForm');
+  var loginForm = document.getElementById('loginForm');
   var submitBtn = document.getElementById('submitBtn');
+  var loginSubmitBtn = document.getElementById('loginSubmitBtn');
   var successBox = document.getElementById('successBox');
   var failBox = document.getElementById('failBox');
   var userBanner = document.getElementById('userBanner');
+  var pageTitle = document.getElementById('pageTitle');
 
   /* ---------- 工具：显示 / 清除某个字段的红字红框 ---------- */
   function setError(id, msg) {
@@ -36,7 +41,39 @@
     if (err) { err.textContent = ''; err.classList.remove('show'); }
   }
 
-  /* ---------- 5 项校验：每项返回错误消息，空串代表通过 ---------- */
+  /* ---------- 登录 / 注册 选项卡切换 ---------- */
+  function switchTab(name) {
+    var isLogin = name === 'login';
+    loginForm.classList.toggle('auth-hidden', !isLogin);
+    form.classList.toggle('auth-hidden', isLogin);
+    document.getElementById('tabLogin').classList.toggle('active', isLogin);
+    document.getElementById('tabReg').classList.toggle('active', !isLogin);
+    pageTitle.textContent = isLogin ? '欢迎回来' : '注册账号';
+    failBox.classList.remove('show');   /* 换选项卡时清掉上一张表的失败提示 */
+  }
+
+  /* 选项卡按钮 + 底部「去注册 / 去登录」链接共用一套切换 */
+  document.querySelectorAll('[data-tab]').forEach(function (el) {
+    el.addEventListener('click', function (e) {
+      e.preventDefault();               /* 链接 href="#" 只当按钮用，不跳页 */
+      switchTab(el.dataset.tab);
+    });
+  });
+
+  /* ---------- 密码 👁 显示/隐藏切换（练习①） ----------
+     点一下：password ↔ text 互切，图标跟着换。
+     自己的按钮不依赖焦点，随时都能点（Edge 自带的眼睛已用 CSS 藏掉）。 */
+  document.querySelectorAll('.pwd-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var input = document.getElementById(btn.dataset.target);
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? '🙈' : '👁';
+      btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    });
+  });
+
+  /* ---------- 注册：5 项校验，每项返回错误消息，空串代表通过 ---------- */
   function validators(data) {
     return {
       nickname: (data.nickname.length >= 2 && data.nickname.length <= 16)
@@ -51,14 +88,30 @@
     };
   }
 
+  /* ---------- 登录：2 项校验 ---------- */
+  function loginValidators(data) {
+    return {
+      loginEmail: (data.loginEmail === '')
+        ? '请填写邮箱'
+        : (EMAIL_RE.test(data.loginEmail) ? '' : '邮箱格式不正确'),
+      loginPassword: data.loginPassword !== '' ? '' : '请填写密码'
+    };
+  }
+
   /* ---------- 实时消除：用户一修改某字段，它的错误立刻消失 ---------- */
-  ['nickname', 'email', 'password', 'password2'].forEach(function (id) {
+  ['nickname', 'email', 'password', 'password2', 'loginEmail', 'loginPassword'].forEach(function (id) {
     var input = document.getElementById(id);
     input.addEventListener('input', function () { clearError(id); });
   });
   document.getElementById('agree').addEventListener('change', function () { clearError('agree'); });
 
-  /* ---------- 提交 ---------- */
+  /* ---------- 提交中 / 提交完：按钮状态 ---------- */
+  function setBusy(btn, busy, text) {
+    btn.disabled = busy;
+    btn.textContent = busy ? '提交中…' : text;
+  }
+
+  /* ---------- 注册提交 ---------- */
   form.addEventListener('submit', function (e) {
     e.preventDefault();                     /* 不刷新页面 */
 
@@ -95,19 +148,20 @@
     }
 
     /* 校验通过：按钮禁用防连点 → 调假后台 */
-    submitBtn.disabled = true;
-    submitBtn.textContent = '提交中…';
+    setBusy(submitBtn, true);
 
     api.register(data).then(function (res) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = '注 册';
+      setBusy(submitBtn, false, '注 册');
 
       if (res.ok) {
         /* 成功：存 localStorage，显示绿色提示 */
         try { localStorage.setItem(USER_KEY, JSON.stringify(res.data)); } catch (e) {}
-        successBox.textContent = '🎉 注册成功！欢迎你，' + res.data.nickname;
+        successBox.textContent = '🎉 注册成功！欢迎你，' + res.data.nickname +
+                                 '。现在可以用邮箱 ' + res.data.email + ' 登录了';
         successBox.classList.add('show');
         showBanner(res.data.nickname);
+        /* 顺手把邮箱填进登录框，切过去就能登录 */
+        document.getElementById('loginEmail').value = res.data.email;
       } else {
         /* 失败：把假后台给的 message 显示出来 */
         failBox.textContent = res.message;
@@ -116,10 +170,55 @@
     });
   });
 
-  /* ---------- 页面加载：从 localStorage 恢复昵称 ---------- */
+  /* ---------- 登录提交 ---------- */
+  loginForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+
+    var data = {
+      loginEmail: document.getElementById('loginEmail').value.trim(),
+      loginPassword: document.getElementById('loginPassword').value
+    };
+
+    failBox.classList.remove('show');
+
+    var result = loginValidators(data);
+    var firstErrorId = null;
+    Object.keys(result).forEach(function (id) {
+      if (result[id]) {
+        setError(id, result[id]);
+        if (!firstErrorId) firstErrorId = id;
+      } else {
+        clearError(id);
+      }
+    });
+
+    if (firstErrorId) {
+      document.getElementById(firstErrorId).focus();
+      return;
+    }
+
+    setBusy(loginSubmitBtn, true);
+
+    /* 假后台约定的登录参数是 { email, password }，跟表单字段名对齐一下 */
+    api.login({ email: data.loginEmail, password: data.loginPassword }).then(function (res) {
+      setBusy(loginSubmitBtn, false, '登 录');
+
+      if (res.ok) {
+        try { localStorage.setItem(USER_KEY, JSON.stringify(res.data)); } catch (e) {}
+        successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname;
+        successBox.classList.add('show');
+        showBanner(res.data.nickname);
+      } else {
+        failBox.textContent = res.message;
+        failBox.classList.add('show');
+      }
+    });
+  });
+
+  /* ---------- 页面加载：从 localStorage 恢复已登录用户 ---------- */
   function showBanner(nickname) {
     document.getElementById('userBannerText').textContent =
-      '已注册用户：' + nickname + '（刷新页面也不会丢）';
+      '已登录用户：' + nickname + '（刷新页面也不会丢）';
     userBanner.classList.add('show');
   }
 
@@ -128,6 +227,7 @@
     if (saved && saved.nickname) {
       showBanner(saved.nickname);
       document.getElementById('nickname').value = saved.nickname;
+      document.getElementById('loginEmail').value = saved.email || '';
     }
-  } catch (e) { /* 数据损坏时忽略，按未注册处理 */ }
+  } catch (e) { /* 数据损坏时忽略，按未登录处理 */ }
 })();
