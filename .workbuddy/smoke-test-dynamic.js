@@ -495,6 +495,36 @@ function check(name, cond, extra) {
   check('A3 退出后回到登录链接',
     au.dom.window.document.querySelector('[data-auth-slot]').innerHTML.indexOf('注册 / 登录') > -1);
 
+  /* ================= P1 企微导航列表页 ================= */
+  const p1 = await makeDom('paths.html', { apiDelay: 0 });
+  const pd1 = p1.dom.window.document;
+  check('P1 页面无脚本错误', p1.errors.length === 0, p1.errors.join(' | '));
+  await sleep(150);
+  const items1 = () => Array.from(pd1.querySelectorAll('.path-item'));
+  check('P1 默认渲染 5 条上架路径', items1().length === 5);
+  check('P1 路径行展示完整路径文本', pd1.body.textContent.indexOf('工作台') > -1);
+
+  /* 分类过滤 */
+  pd1.querySelector('[data-cat="教务学习"]').click();
+  await sleep(50);
+  check('P1 分类过滤只剩教务学习', items1().length === 1 && items1()[0].textContent.indexOf('学生请假申请') > -1);
+  pd1.querySelector('[data-cat="全部"]').click();
+  await sleep(50);
+  check('P1 点全部恢复', items1().length === 5);
+
+  /* 搜索：防抖 300ms + 空结果文案 */
+  const ps1 = pd1.getElementById('searchInput');
+  ps1.value = '报修';
+  ps1.dispatchEvent(new p1.dom.window.Event('input', { bubbles: true }));
+  await sleep(50);
+  check('P1 防抖期间未过滤', items1().length === 5);
+  await sleep(350);
+  check('P1 关键词过滤命中', items1().length === 1 && items1()[0].textContent.indexOf('宿舍设施报修') > -1);
+  ps1.value = '根本不存在的关键词xyz';
+  ps1.dispatchEvent(new p1.dom.window.Event('input', { bubbles: true }));
+  await sleep(400);
+  check('P1 无结果显示提示', items1().length === 0 && pd1.getElementById('pathList').textContent.indexOf('没找到相关路径') > -1);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();

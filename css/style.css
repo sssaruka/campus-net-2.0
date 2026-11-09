@@ -1338,3 +1338,57 @@ textarea.form-input {
   color: var(--text-main, #2F4858);
   margin-right: 10px;
 }
+
+/* ===== 企微导航列表页 ===== */
+.cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.cat-tag {
+  border: 1.5px solid var(--border, #D7E1E8);
+  background: #fff;
+  color: var(--text-sub, #5B7286);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .15s;
+}
+.cat-tag:hover { border-color: var(--primary, #4A90D9); color: var(--primary, #4A90D9); }
+.cat-tag.active {
+  background: var(--primary, #4A90D9);
+  border-color: var(--primary, #4A90D9);
+  color: #fff;
+}
+.path-list { list-style: none; padding: 0; margin: 0; }
+.path-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  background: #fff;
+  border: 1.5px solid var(--border, #D7E1E8);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 12px;
+}
+.path-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.path-name { font-size: 15px; font-weight: 700; color: var(--text-main, #2F4858); }
+.path-direct { font-size: 13px; color: var(--primary, #4A90D9); }
+.path-route {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-sub, #5B7286);
+  white-space: pre-line;
+}
+.path-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-sub, #5B7286);
+  white-space: nowrap;
+  text-align: right;
+}

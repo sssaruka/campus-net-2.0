@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="校内网 2.0 —— 企微路径导航：分类浏览与关键词搜索">
+  <title>企微路径导航 | 校园网 2.0</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="index.html" class="logo">
+        <span class="logo-icon">🏫</span>
+        <span class="logo-text">校园网<em>2.0</em></span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">首页</a>
+        <a href="paths.html" class="active">企微路径</a>
+        <a href="exams.html">真题资源</a>
+        <a href="community.html">校园社区</a>
+      </nav>
+      <div class="user-actions">
+        <span data-auth-slot></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-wrap wide">
+
+    <h1 class="page-title">企微路径导航</h1>
+    <p class="page-sub">学校企业微信里的小程序与办事入口，这里一站查到完整路径</p>
+
+    <div class="community-toolbar">
+      <input class="form-input search-input" type="text" id="searchInput" placeholder="搜索功能名称或路径，如：请假 / 报修…">
+    </div>
+    <div class="cat-bar" id="catBar"></div>
+
+    <ul class="path-list" id="pathList"></ul>
+
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/paths.js"></script>
+</body>
+</html>
