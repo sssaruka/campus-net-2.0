@@ -446,3 +446,50 @@ table.data tr.row-muted td { color: var(--text-light); }
   .side-nav a.active { box-shadow: none; }
   .stat-grid, .func-grid { grid-template-columns: 1fr; }
 }
+
+/* ===== 管理员闸门与存储用量 ===== */
+.admin-gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+.admin-gate-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 36px 44px;
+  text-align: center;
+  box-shadow: 0 8px 28px rgba(31, 47, 61, .08);
+}
+.admin-gate-card h2 { margin: 0 0 10px; }
+.admin-gate-card p { color: #5B7286; margin: 0 0 18px; }
+.storage-bar {
+  height: 10px;
+  background: #E8EFF4;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.storage-bar i {
+  display: block;
+  height: 100%;
+  background: #4A90D9;
+  border-radius: 999px;
+  transition: width .3s;
+}
+.storage-bar i.warn { background: #D9822B; }
+
+/* ===== 回帖管理弹层（admin.html 不加载 style.css，单独补样式） ===== */
+.reply-item {
+  border: 1px solid #E3EBF1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.reply-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.reply-head b { color: #2F4858; }
+.reply-content {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: #2F4858;
+  white-space: pre-line;
+}

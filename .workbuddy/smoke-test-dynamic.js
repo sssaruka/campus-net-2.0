@@ -632,6 +632,51 @@ function check(name, cond, extra) {
   check('H1 上传按钮带回跳', hd.querySelector('.upload-btn').getAttribute('href') === 'exams.html?upload=1');
   check('H1 未登录导航渲染登录链接', hd.querySelector('[data-auth-slot]').innerHTML.indexOf('注册 / 登录') > -1);
 
+  /* ================= M1/M2 管理后台 ================= */
+  /* 未登录 → 拦截 */
+  const m0 = await makeDom('admin.html', { apiDelay: 0 });
+  await sleep(150);
+  check('M1 未登录进后台被拦截',
+    m0.dom.window.document.getElementById('view').textContent.indexOf('管理员账号登录') > -1);
+
+  /* 普通学生 → 拦截 */
+  const m1 = await makeDom('admin.html', {
+    apiDelay: 0, keys: { campus_net_2_session: JSON.stringify({ userId: 'u2', loginAt: Date.now() }) }
+  });
+  await sleep(150);
+  check('M1 学生账号进后台被拦截',
+    m1.dom.window.document.getElementById('view').textContent.indexOf('管理员账号登录') > -1);
+
+  /* 管理员 → 正常渲染 + 存储用量条 */
+  const m2 = await makeDom('admin.html', {
+    apiDelay: 0, keys: { campus_net_2_session: JSON.stringify({ userId: 'u1', loginAt: Date.now() }) }
+  });
+  const md2 = m2.dom.window.document, mw2 = m2.dom.window;
+  await sleep(150);
+  check('M2 管理员正常进入后台', md2.getElementById('view').textContent.indexOf('后台概览') > -1);
+  check('M2 概览显示存储用量条', !!md2.getElementById('storageBar'));
+
+  /* 社区视图：回帖管理弹层 */
+  mw2.location.hash = '#/posts';
+  await sleep(100);
+  const repliesBtn = md2.querySelector('[data-act="post-replies"]');
+  check('M2 社区视图有回帖入口', !!repliesBtn);
+  repliesBtn.click();
+  await sleep(50);
+  check('M2 回帖弹层列出回帖', md2.querySelectorAll('#modalRoot .reply-item').length > 0);
+  const delBtn = md2.querySelector('#modalRoot [data-act="reply-del"]');
+  const before = md2.querySelectorAll('#modalRoot .reply-item').length;
+  delBtn.click();
+  await sleep(50);
+  check('M2 删除回帖生效', md2.querySelectorAll('#modalRoot .reply-item').length === before - 1);
+
+  /* 角色下拉用 admin/student 值 */
+  mw2.location.hash = '#/users';
+  await sleep(100);
+  const roleSel = md2.querySelector('[data-change="user-role"]');
+  check('M2 角色下拉数据值为 admin/student',
+    roleSel && (roleSel.querySelector('option[value="admin"]') || roleSel.querySelector('option[value="student"]')));
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();

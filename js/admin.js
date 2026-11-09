@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var DB = window.DB;
+  var DB = api.db;   /* 统一数据层的同步门面（启动时已过管理员闸门） */
   var viewEl = document.getElementById('view');
   var sideNav = document.getElementById('sideNav');
   var modalRoot = document.getElementById('modalRoot');
@@ -200,8 +200,19 @@
       (todos.length ? '<ul class="todo-list">' + todos.join('') + '</ul>'
                     : '<p class="empty-row">全部处理完毕，今天可以早点收工 🎉</p>') + '</div>';
 
+    /* 存储用量（localStorage 按 UTF-16 估算，约 5MB 上限） */
+    var bytes = 0;
+    try { bytes = (localStorage.getItem('campus_net_2_db_v2') || '').length * 2; } catch (e) { bytes = 0; }
+    var pct = Math.min(100, Math.round(bytes / (5 * 1024 * 1024) * 100));
+    var storageHTML =
+      '<div class="card"><div class="card-title">🗄️ 存储用量' +
+        '<span class="count">' + (bytes / 1048576).toFixed(2) + ' MB / 5 MB</span></div>' +
+        '<div class="storage-bar" id="storageBar"><i style="width:' + pct + '%' + (pct > 80 ? '" class="warn"' : '"') + '></i></div>' +
+        '<p class="hint" style="margin-top:8px">演示环境数据存于浏览器 localStorage（约 5MB）。' +
+        (pct > 80 ? '⚠️ 用量已超过 80%，建议删除旧真题图片。' : '空间充足。') + '</p></div>';
+
     return '<div class="page-head"><div><h1>后台概览</h1><p>站点数据总览，点击功能卡片进入对应管理页</p></div></div>' +
-      statHTML + todoHTML +
+      statHTML + todoHTML + storageHTML +
       '<div class="card"><div class="card-title">🧩 功能模块</div>' + funcHTML + '</div>';
   }
 
@@ -431,8 +442,9 @@
         '<td class="cell-title">' + esc(p.title) + '<div class="cell-sub">' + esc(p.meta || '') + '</div></td>' +
         '<td class="cell-sub">' + esc(p.author) + '</td>' +
         '<td>' + badge + '</td>' +
-        '<td class="cell-sub">' + esc(p.replies) + ' 回帖</td>' +
-        '<td class="cell-sub">' + esc(p.time) + '</td>' +
+        '<td><button class="btn btn-sm btn-ghost" data-act="post-replies" data-id="' + p.id + '">' +
+          (p.replies ? p.replies.length : 0) + ' 回帖</button></td>' +
+        '<td class="cell-sub">' + esc(p.meta || '') + '</td>' +
         '<td><div class="ops">' + ops + '</div></td></tr>';
     }).join('');
 
@@ -443,7 +455,7 @@
         selectHTML('filter-postStatus', [['all', '全部状态'], ['pending', '待审核'], ['approved', '已发布'], ['banned', '已封禁']], state.filter.postStatus) +
       '</div><div class="table-wrap"><table class="data"><thead><tr>' +
         '<th style="width:90px">板块</th><th>标题</th><th style="width:90px">作者</th><th style="width:80px">状态</th>' +
-        '<th style="width:70px">回帖</th><th style="width:90px">时间</th><th style="width:200px">操作</th>' +
+        '<th style="width:80px">回帖</th><th style="width:110px">备注</th><th style="width:200px">操作</th>' +
       '</tr></thead><tbody>' + (rows || emptyRow(7)) + '</tbody></table></div></div>';
   }
 
@@ -473,7 +485,7 @@
         '<td class="cell-sub">' + esc(u.sid) + '</td>' +
         '<td class="cell-sub">' + esc(u.college) + '</td>' +
         '<td><select data-change="user-role" data-id="' + u.id + '" style="min-width:90px">' +
-          [['学生', '学生'], ['管理员', '管理员']].map(function (o) {
+          [['student', '学生'], ['admin', '管理员']].map(function (o) {
             return '<option value="' + o[0] + '"' + (u.role === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
           }).join('') + '</select></td>' +
         '<td>' + badge + '</td>' +
@@ -500,7 +512,9 @@
         { key: 'name', label: '姓名', required: true, placeholder: '如：李同学' },
         { key: 'sid', label: '学号', placeholder: '如：2024010101' },
         { key: 'college', label: '学院', placeholder: '如：计算机学院' },
-        { key: 'role', label: '角色', type: 'select', options: [['学生', '学生'], ['管理员', '管理员']], def: '学生' },
+        { key: 'email', label: '邮箱（选填，可登录）', placeholder: '如：new@demo.edu' },
+        { key: 'password', label: '密码（选填）', placeholder: '至少 8 位' },
+        { key: 'role', label: '角色', type: 'select', options: [['student', '学生'], ['admin', '管理员']], def: 'student' },
         { key: 'status', label: '账号状态', type: 'select', options: [['正常', '正常'], ['禁言', '禁言'], ['封禁', '封禁']], def: '正常' }
       ],
       onSubmit: function (d) {
@@ -508,6 +522,7 @@
         if (item) { DB.update('users', item.id, d); toast('已保存', 'ok'); }
         else {
           d.uploads = 0; d.posts = 0; d.join = DB.today();
+          d.nickname = d.name; d.status = d.status || '正常'; d.role = d.role || 'student';
           DB.add('users', d); toast('已新增用户', 'ok');
         }
         render();
@@ -561,6 +576,27 @@
 
   function emptyRow(cols) {
     return '<tr><td colspan="' + cols + '" class="empty-row">暂无数据</td></tr>';
+  }
+
+  /* ================= 回帖管理弹层（社区视图） ================= */
+  function openReplies(postId) {
+    var p = DB.find('posts', postId);
+    if (!p) return;
+    var items = (p.replies || []).map(function (r) {
+      return '<div class="reply-item">' +
+        '<div class="reply-head"><b>' + esc(r.author) + '</b> <span class="cell-sub">' +
+        new Date(r.createdAt).toLocaleString() + '</span></div>' +
+        '<div class="reply-content">' + esc(r.content) + '</div>' +
+        '<button class="btn btn-sm btn-danger-ghost" style="margin-top:6px" data-act="reply-del" data-id="' + p.id + '" data-rid="' + r.id + '">删除</button>' +
+      '</div>';
+    }).join('');
+    showModal(
+      '<div class="modal" style="width:480px">' +
+        '<div class="modal-head">回帖管理 · ' + esc(p.title) + '</div>' +
+        '<div class="modal-body">' + (items || '<p class="empty-row">暂无回帖</p>') + '</div>' +
+        '<div class="modal-foot"><button class="btn btn-ghost" data-act="close-modal">关闭</button></div>' +
+      '</div>'
+    );
   }
 
   /* ================= 路由与渲染 ================= */
@@ -679,6 +715,18 @@
           if (!ok) return;
           DB.remove('posts', id); toast('已删除', 'ok'); render();
         });
+      },
+
+      /* 回帖管理 */
+      'post-replies': function () { openReplies(id); },
+      'reply-del': function () {
+        var p = DB.find('posts', id);
+        var rid = el.getAttribute('data-rid');
+        if (!p || !rid) return;
+        p.replies = (p.replies || []).filter(function (r) { return r.id !== rid; });
+        DB.save();
+        toast('已删除回帖', 'ok');
+        openReplies(p.id);   /* 刷新弹层列表 */
       },
 
       /* 用户 */
@@ -803,6 +851,25 @@
     }, 400);
   });
 
-  /* 启动 */
-  render();
+  /* ================= 启动：管理员闸门 ================= */
+  api.auth.me().then(function (res) {
+    var u = res.ok ? res.data : null;
+    if (u && u.role === 'admin') {
+      var top = document.getElementById('topUser');
+      if (top) top.textContent = '👤 管理员 · ' + u.nickname;
+      render();
+      return;
+    }
+    /* 非管理员：全页拦截 */
+    viewEl.innerHTML =
+      '<div class="admin-gate" id="adminGate">' +
+        '<div class="admin-gate-card">' +
+          '<h2>🔒 需要管理员权限</h2>' +
+          '<p>请用管理员账号登录后再进入后台（演示账号：admin@campus.edu / admin12345）</p>' +
+          '<a class="btn btn-primary" href="register.html?redirect=admin.html">去登录</a>' +
+          '<a class="btn btn-ghost" href="index.html" style="margin-left:8px">返回前台</a>' +
+        '</div>' +
+      '</div>';
+    sideNav.style.display = 'none';
+  });
 })();
