@@ -19,12 +19,27 @@ function inlineScripts(file, seed) {
   return html;
 }
 
+function seedScriptOf(seed) {
+  let s = 'localStorage.clear();';
+  if (seed && seed.apiDelay != null) s += 'window.__API_DELAY__=' + Number(seed.apiDelay) + ';';
+  const keys = {};
+  if (seed && seed.key) keys[seed.key] = seed.val;          /* 旧格式兼容 */
+  if (seed && seed.keys) Object.assign(keys, seed.keys);    /* 新格式：多 key */
+  Object.keys(keys).forEach((k) => {
+    s += 'localStorage.setItem(' + JSON.stringify(k) + ',' + JSON.stringify(keys[k]) + ');';
+  });
+  if (seed && seed.seedScript) s += seed.seedScript;
+  return s;
+}
+
 function makeDom(file, seed) {
   const vc = new VirtualConsole();
   const errors = [];
   vc.on('jsdomError', (e) => errors.push(e.message));
   vc.on('error', (m) => errors.push(String(m)));
-  const dom = new JSDOM(inlineScripts(file, seed || {}), {
+  let html = inlineScripts(file);
+  html = html.replace('<head>', '<head><script>' + seedScriptOf(seed) + '</script>');
+  const dom = new JSDOM(html, {
     runScripts: 'dangerously',
     url: 'http://localhost/',
     pretendToBeVisual: true,
@@ -32,6 +47,25 @@ function makeDom(file, seed) {
   });
   return Promise.resolve(dom).then((dom) => new Promise((res) => {
     dom.window.addEventListener('load', () => setTimeout(() => res({ dom, errors }), 100));
+  }));
+}
+
+/* 只加载若干 JS 文件（不加载页面），body 里可放夹具 HTML —— api.js / auth.js 的单元级测试用 */
+function loadScript(files, opts) {
+  const vc = new VirtualConsole();
+  const errors = [];
+  vc.on('jsdomError', (e) => errors.push(e.message));
+  vc.on('error', (m) => errors.push(String(m)));
+  const seed = (opts && opts.seedScript) ? opts.seedScript : 'localStorage.clear();';
+  const fixture = (opts && opts.html) || '';
+  const scripts = files.map((f) =>
+    '<script>' + fs.readFileSync(path.join(DIR, f), 'utf8') + '</script>').join('');
+  const dom = new JSDOM('<head><script>' + seed + '</script></head><body>' + fixture + scripts + '</body>', {
+    runScripts: 'dangerously', url: 'http://localhost/',
+    pretendToBeVisual: true, virtualConsole: vc
+  });
+  return Promise.resolve(dom).then((dom) => new Promise((res) => {
+    dom.window.addEventListener('load', () => setTimeout(() => res({ dom, errors }), 50));
   }));
 }
 
