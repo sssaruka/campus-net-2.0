@@ -23,7 +23,7 @@
   function ok(data) { return { ok: true, data: data }; }
   function fail(message) { return { ok: false, message: message }; }
 
-  /* ---------- 种子数据（首次打开播种；与旧 data.js 同源，结构升级到 v2） ---------- */
+  /* ---------- 种子数据（首次打开播种；沿用旧版演示内容，结构升级到 v2） ---------- */
   var HOUR = 3600 * 1000;
   var TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
