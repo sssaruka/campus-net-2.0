@@ -291,6 +291,42 @@ function check(name, cond, extra) {
   check('T2 清空 localStorage → 空状态而非报错',
     c3.errors.length === 0 && cd3.getElementById('postList').textContent.indexOf('还没有帖子') > -1);
 
+  /* ================= A0 api 核心：存储 + auth ================= */
+  const a = await loadScript(['js/api.js'], { seedScript: 'localStorage.clear();window.__API_DELAY__=0;' });
+  const aw = a.dom.window, api0 = aw.api;
+  check('A0 api.js 加载无错误', a.errors.length === 0 && typeof api0 === 'object');
+  check('A0 默认种子已播种', !!api0 && aw.localStorage.getItem('campus_net_2_db_v2') !== null);
+
+  /* 注册：重复邮箱失败（含教学场景 taken@example.com） */
+  const reg1 = await api0.auth.register({ nickname: '小郑', email: 'a@b.com', password: 'abc12345', degree: '本科', year: '2026' });
+  check('A0 注册成功', reg1.ok === true && reg1.data.nickname === '小郑');
+  const reg2 = await api0.auth.register({ nickname: '小郑2', email: 'a@b.com', password: 'abc12345', degree: '本科', year: '2026' });
+  check('A0 重复邮箱注册失败', reg2.ok === false && reg2.message.indexOf('已被注册') > -1);
+  const reg3 = await api0.auth.register({ nickname: '测', email: 'taken@example.com', password: 'abc12345', degree: '本科', year: '2026' });
+  check('A0 教学邮箱 taken@example.com 仍被拦', reg3.ok === false && reg3.message.indexOf('已被注册') > -1);
+
+  /* 注册即登录：me 能拿到当前用户 */
+  const me1 = await api0.auth.me();
+  check('A0 注册后自动建立会话', me1.ok === true && me1.data && me1.data.nickname === '小郑');
+
+  /* 会话独立于数据库 key（放在 logout 之前查——logout 会删会话 key） */
+  check('A0 会话与数据库分 key 存储',
+    aw.localStorage.getItem('campus_net_2_db_v2') !== null &&
+    aw.localStorage.getItem('campus_net_2_session') !== null);
+
+  /* 登录：账密错误 / 封禁拒绝 / 成功 */
+  const lg1 = await api0.auth.login({ email: 'a@b.com', password: 'wrong99999' });
+  check('A0 密码错误 → message', lg1.ok === false && lg1.message.indexOf('不正确') > -1);
+  const lg2 = await api0.auth.login({ email: 'bad@demo.edu', password: '12345678' });
+  check('A0 封禁账号拒绝登录', lg2.ok === false && lg2.message.indexOf('封禁') > -1);
+  const lg3 = await api0.auth.login({ email: 'admin@campus.edu', password: 'admin12345' });
+  check('A0 管理员演示账号可登录', lg3.ok === true && lg3.data.role === 'admin');
+
+  /* 登出 → me 为 null */
+  await api0.auth.logout();
+  const me2 = await api0.auth.me();
+  check('A0 登出后 me 返回 null', me2.ok === true && me2.data === null);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();
