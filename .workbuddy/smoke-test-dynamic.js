@@ -78,7 +78,7 @@ function check(name, cond, extra) {
 
 (async () => {
   /* ================= T1 注册页 ================= */
-  const r = await makeDom('register.html');
+  const r = await makeDom('register.html', { apiDelay: 0 });
   const rd = r.dom.window.document;
   check('T1 注册页无脚本错误', r.errors.length === 0, r.errors.join(' | '));
 
@@ -112,7 +112,7 @@ function check(name, cond, extra) {
 
   email.value = 'a@b.com'; email.dispatchEvent(new r.dom.window.Event('input', { bubbles: true }));
   rd.getElementById('regForm').dispatchEvent(new r.dom.window.Event('submit', { bubbles: true, cancelable: true }));
-  await sleep(20);
+  /* 同步断言（不 sleep）：延迟为 0 时 Promise 很快完成，「提交中」必须当场看 */
   check('T1 校验全过 → 进入提交中状态', shown() === 0 &&
     rd.getElementById('submitBtn').disabled === true &&
     rd.getElementById('submitBtn').textContent.indexOf('提交中') > -1);
@@ -120,14 +120,15 @@ function check(name, cond, extra) {
   /* 防连点：提交过程中再次 submit 无效 */
   rd.getElementById('regForm').dispatchEvent(new r.dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await sleep(800);   /* 等假后台 600ms 返回 */
-  check('T1 注册成功 → 绿色提示 + localStorage 存储',
+  check('T1 注册成功 → 绿色提示 + 会话建立',
     rd.getElementById('successBox').classList.contains('show') &&
-    r.dom.window.localStorage.getItem('campus_net_2_reg_user') !== null);
+    r.dom.window.localStorage.getItem('campus_net_2_session') !== null);
   check('T1 提交结束 → 按钮恢复可用', rd.getElementById('submitBtn').disabled === false);
 
-  /* 刷新（新 DOM 实例 + 同一 storage）：昵称恢复显示 */
-  const dumped = r.dom.window.localStorage.getItem('campus_net_2_reg_user');
-  const r2 = await makeDom('register.html', { key: 'campus_net_2_reg_user', val: dumped });
+  /* 刷新（新 DOM 实例 + 同一 storage）：昵称恢复显示（会话 + 数据库都要带过去） */
+  const dumped = r.dom.window.localStorage.getItem('campus_net_2_session');
+  const dumpedDb = r.dom.window.localStorage.getItem('campus_net_2_db_v2');
+  const r2 = await makeDom('register.html', { apiDelay: 0, keys: { campus_net_2_session: dumped, campus_net_2_db_v2: dumpedDb } });
   const rd2 = r2.dom.window.document;
   await sleep(50);
   check('T1 刷新后昵称从 localStorage 恢复',
@@ -135,7 +136,7 @@ function check(name, cond, extra) {
     rd2.getElementById('nickname').value === '小郑');
 
   /* 失败场景：taken@example.com → 显示假后台 message */
-  const r3 = await makeDom('register.html');
+  const r3 = await makeDom('register.html', { apiDelay: 0 });
   const rd3 = r3.dom.window.document;
   rd3.getElementById('nickname').value = '测试用户';
   rd3.getElementById('email').value = 'taken@example.com';
@@ -149,7 +150,7 @@ function check(name, cond, extra) {
     rd3.getElementById('failBox').textContent.indexOf('已被注册') > -1);
 
   /* ================= T4 登录 / 选项卡 / 密码 👁 切换 ================= */
-  const r4 = await makeDom('register.html');
+  const r4 = await makeDom('register.html', { apiDelay: 0 });
   const rd4 = r4.dom.window.document;
   check('T4 页面无脚本错误', r4.errors.length === 0, r4.errors.join(' | '));
   check('T4 默认显示登录表单（注册表单隐藏）',

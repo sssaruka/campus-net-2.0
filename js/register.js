@@ -14,7 +14,6 @@
 (function () {
   'use strict';
 
-  var USER_KEY = 'campus_net_2_reg_user';   /* 当前已登录用户（session） */
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   var form = document.getElementById('regForm');
@@ -150,18 +149,18 @@
     /* 校验通过：按钮禁用防连点 → 调假后台 */
     setBusy(submitBtn, true);
 
-    api.register(data).then(function (res) {
+    api.auth.register(data).then(function (res) {
       setBusy(submitBtn, false, '注 册');
 
       if (res.ok) {
-        /* 成功：存 localStorage，显示绿色提示 */
-        try { localStorage.setItem(USER_KEY, JSON.stringify(res.data)); } catch (e) {}
+        /* 成功：api 已建立会话（campus_net_2_session），显示绿色提示后跳转 */
         successBox.textContent = '🎉 注册成功！欢迎你，' + res.data.nickname +
-                                 '。现在可以用邮箱 ' + res.data.email + ' 登录了';
+                                 '。正在进入网站…';
         successBox.classList.add('show');
         showBanner(res.data.nickname);
         /* 顺手把邮箱填进登录框，切过去就能登录 */
         document.getElementById('loginEmail').value = res.data.email;
+        redirectTo();
       } else {
         /* 失败：把假后台给的 message 显示出来 */
         failBox.textContent = res.message;
@@ -200,14 +199,14 @@
     setBusy(loginSubmitBtn, true);
 
     /* 假后台约定的登录参数是 { email, password }，跟表单字段名对齐一下 */
-    api.login({ email: data.loginEmail, password: data.loginPassword }).then(function (res) {
+    api.auth.login({ email: data.loginEmail, password: data.loginPassword }).then(function (res) {
       setBusy(loginSubmitBtn, false, '登 录');
 
       if (res.ok) {
-        try { localStorage.setItem(USER_KEY, JSON.stringify(res.data)); } catch (e) {}
-        successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname;
+        successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname + '。正在跳转…';
         successBox.classList.add('show');
         showBanner(res.data.nickname);
+        redirectTo();
       } else {
         failBox.textContent = res.message;
         failBox.classList.add('show');
@@ -222,12 +221,24 @@
     userBanner.classList.add('show');
   }
 
-  try {
-    var saved = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
-    if (saved && saved.nickname) {
-      showBanner(saved.nickname);
-      document.getElementById('nickname').value = saved.nickname;
-      document.getElementById('loginEmail').value = saved.email || '';
+  /* ---------- 登录 / 注册成功后：跳回来源页（?redirect=）或首页 ---------- */
+  function qs(key) {
+    var m = new RegExp('[?&]' + key + '=([^&]*)').exec(location.search);
+    return m ? m[1] : null;
+  }
+
+  function redirectTo() {
+    var target = qs('redirect');
+    setTimeout(function () {
+      location.href = target ? decodeURIComponent(target) : 'index.html';
+    }, 1200);
+  }
+
+  api.auth.me().then(function (res) {
+    if (res.ok && res.data) {
+      showBanner(res.data.nickname);
+      document.getElementById('nickname').value = res.data.nickname;
+      document.getElementById('loginEmail').value = res.data.email || '';
     }
-  } catch (e) { /* 数据损坏时忽略，按未登录处理 */ }
+  });
 })();
