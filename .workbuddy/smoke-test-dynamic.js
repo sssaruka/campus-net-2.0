@@ -618,6 +618,20 @@ function check(name, cond, extra) {
   const cnt = await ew2.api.exams.list({});
   check('E1 审核通过后前台 +1', cnt.data.list.length === 5);
 
+  /* ================= H1 首页走 API ================= */
+  const h1 = await makeDom('index.html', { apiDelay: 0 });
+  const hd = h1.dom.window.document;
+  check('H1 首页无脚本错误', h1.errors.length === 0, h1.errors.join(' | '));
+  await sleep(200);
+  check('H1 企微路径栏渲染 5 条', hd.querySelectorAll('#pathList li').length === 5);
+  check('H1 真题栏渲染 4 条（种子只有 4 份已通过且展示）', hd.querySelectorAll('#examList li').length === 4);
+  check('H1 社区栏渲染帖子', hd.querySelectorAll('#postList li').length > 0);
+  check('H1 三栏入口接通', hd.querySelector('#panel-path .more-link').getAttribute('href') === 'paths.html' &&
+    hd.querySelector('#panel-exam .more-link').getAttribute('href') === 'exams.html' &&
+    hd.querySelector('#panel-post .more-link').getAttribute('href') === 'community.html');
+  check('H1 上传按钮带回跳', hd.querySelector('.upload-btn').getAttribute('href') === 'exams.html?upload=1');
+  check('H1 未登录导航渲染登录链接', hd.querySelector('[data-auth-slot]').innerHTML.indexOf('注册 / 登录') > -1);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();

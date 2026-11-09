@@ -1,50 +1,54 @@
 /* ============================================================
-   校园网 2.0 首页脚本
-   从 data.js 读取数据渲染：公告卡 / 快捷宫格 / 企微路径 / 真题 / 社区 / Banner 轮播
-   后台(admin.html) 改动数据后，刷新首页即可看到最新结果
+   校园网 2.0 首页脚本（v2：数据来自 api.site.home）
+   一次接口拿全首页数据，本地过滤渲染；搜索三栏联动
    ============================================================ */
 (function () {
   'use strict';
 
-  var state = { keyword: '', board: '全部' };
+  var state = {
+    keyword: '', board: '全部',
+    announce: [], quick: [], categories: [],
+    paths: [], exams: [], posts: []
+  };
 
   var CAT_CLASS = ['tag-blue', 'tag-green', 'tag-purple', 'tag-orange'];
   var BOARDS = ['全部', '二手交易', '失物招领', '学习交流'];
 
-  /* HTML 转义，避免内容破坏页面结构 */
   function esc(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-
   function match(keyword, fields) {
     if (!keyword) return true;
     var k = keyword.toLowerCase();
     return fields.join(' ').toLowerCase().indexOf(k) > -1;
   }
-
   function catClass(name) {
-    var db = window.DB.get();
-    var i = db.categories.indexOf(name);
+    var i = state.categories.indexOf(name);
     if (i < 0) i = (name || '').length;
     return CAT_CLASS[i % CAT_CLASS.length];
   }
+  function timeAgo(ts) {
+    var diff = Math.floor((Date.now() - ts) / 1000);
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+    var d = new Date(ts);
+    var mm = (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
+    var dd = (d.getDate() < 10 ? '0' : '') + d.getDate();
+    return d.getFullYear() === new Date().getFullYear() ? mm + '-' + dd : d.getFullYear() + '-' + mm + '-' + dd;
+  }
+  var repliesOf = function (t) { return t.replies ? t.replies.length : 0; };
 
   /* ---------- ① 快捷入口（侧栏宫格） ---------- */
   function renderQuick() {
     var box = document.getElementById('quickItems');
-    var list = window.DB.list('quick')
-      .filter(function (q) { return q.enabled !== false; })
-      .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-
-    if (!list.length) {
+    if (!state.quick.length) {
       box.innerHTML = '<span class="mini-extra">后台未配置快捷入口</span>';
       return;
     }
-
-    box.innerHTML = list.map(function (q) {
-      return '<a class="quick-item" href="#" title="' + esc(q.route || q.name) + '">' +
+    box.innerHTML = state.quick.map(function (q) {
+      return '<a class="quick-item" href="paths.html" title="' + esc(q.route || q.name) + '">' +
              '<span class="qi-icon">' + esc(q.icon || '🔗') + '</span>' +
              '<span>' + esc(q.name) + '</span></a>';
     }).join('');
@@ -54,33 +58,28 @@
   function renderAnnounce() {
     var box = document.getElementById('announceCards');
     if (!box) return;
-    var items = window.DB.list('announce').slice(0, 3);
-
-    box.innerHTML = items.length
-      ? items.map(function (t, i) {
-          var num = '0' + (i + 1);
+    box.innerHTML = state.announce.length
+      ? state.announce.slice(0, 3).map(function (t, i) {
           return '<a class="ann-card" href="#">' +
                    '<span class="ann-head"><span>📢 最新公告</span></span>' +
                    '<p>' + esc(t) + '</p>' +
                    '<span class="ann-more">查看详情 →</span>' +
-                   '<span class="ann-num">' + num + '</span>' +
+                   '<span class="ann-num">0' + (i + 1) + '</span>' +
                  '</a>';
         }).join('')
-      : '<a class="ann-card" href="#"><span class="ann-head"><span>📢 最新公告</span></span>' +
-        '<p>暂无公告</p></a>';
+      : '<a class="ann-card" href="#"><span class="ann-head"><span>📢 最新公告</span></span><p>暂无公告</p></a>';
   }
 
   /* ---------- ③ 企微路径 ---------- */
   function renderPaths() {
-    var list = window.DB.list('paths')
-      .filter(function (p) { return p.status === 'online'; })
+    var list = state.paths
       .filter(function (p) { return match(state.keyword, [p.name, p.route]); })
       .sort(function (a, b) { return (b.views || 0) - (a.views || 0); })
       .slice(0, 5);
 
     document.getElementById('pathList').innerHTML = list.length
       ? list.map(function (p) {
-          return '<li><a class="mini-item" href="' + (p.url ? esc(p.url) : '#') + '">' +
+          return '<li><a class="mini-item" href="paths.html">' +
                  '<span class="mini-main">' +
                    '<span class="mini-title">' + esc(p.name) + '</span>' +
                    '<span class="mini-sub">' + esc(p.route) + '</span>' +
@@ -93,15 +92,14 @@
 
   /* ---------- ④ 真题资源 ---------- */
   function renderExams() {
-    var list = window.DB.list('exams')
-      .filter(function (e) { return e.status === 'approved' && e.visible; })
+    var list = state.exams
       .filter(function (e) { return match(state.keyword, [e.course, e.title, e.category, e.term]); })
       .sort(function (a, b) { return (b.downloads || 0) - (a.downloads || 0); })
       .slice(0, 5);
 
     document.getElementById('examList').innerHTML = list.length
       ? list.map(function (e) {
-          return '<li><a class="mini-item" href="#">' +
+          return '<li><a class="mini-item" href="exams.html">' +
                  '<span class="mini-main">' +
                    '<span class="tag ' + catClass(e.category) + '">' + esc(e.course || e.category) + '</span>' +
                    '<span class="mini-sub">' + esc(e.term) + ' · ' + esc(e.uploader) + '</span>' +
@@ -111,38 +109,32 @@
         }).join('')
       : '<li class="mini-empty">暂无匹配的资源</li>';
 
-    document.getElementById('examCats').innerHTML = window.DB.list('categories')
-      .slice(0, 6)
-      .map(function (c) {
-        return '<a href="#" class="tag ' + catClass(c) + '">' + esc(c) + '</a>';
-      }).join('');
+    document.getElementById('examCats').innerHTML = state.categories.slice(0, 6).map(function (c) {
+      return '<a href="exams.html" class="tag ' + catClass(c) + '">' + esc(c) + '</a>';
+    }).join('');
   }
 
-  /* ---------- ⑤ 校园社区（帖子卡片） ---------- */
+  /* ---------- ⑤ 校园社区 ---------- */
   function renderPosts() {
     document.getElementById('boardTabs').innerHTML = BOARDS.map(function (b) {
       return '<button type="button" class="board-tab' + (b === state.board ? ' active' : '') + '">' + b + '</button>';
     }).join('');
 
-    var list = window.DB.list('posts')
-      .filter(function (t) { return t.status === 'approved'; })
+    var list = state.posts
       .filter(function (t) { return state.board === '全部' || t.board === state.board; })
       .filter(function (t) { return match(state.keyword, [t.title, t.author, t.board, t.meta]); })
       .slice(0, 4);
 
     document.getElementById('postList').innerHTML = list.length
       ? list.map(function (t) {
-          var meta = esc(t.meta || '');
-          if (meta) meta += ' · ';
-          meta += esc(t.replies) + ' 回帖';
-          return '<li><a class="post-card" href="#">' +
+          return '<li><a class="post-card" href="post.html?id=' + encodeURIComponent(t.id) + '">' +
                    '<div class="post-top">' +
                      '<span class="post-avatar">' + esc(String(t.author || '匿').slice(0, 1)) + '</span>' +
                      '<span class="post-author">' + esc(t.author) + ' · ' + esc(t.board) + '</span>' +
-                     '<span class="post-time">' + esc(t.time || '') + '</span>' +
+                     '<span class="post-time">' + timeAgo(t.createdAt) + '</span>' +
                    '</div>' +
                    '<div class="post-title">' + esc(t.title) + '</div>' +
-                   '<div class="post-meta">' + meta + '</div>' +
+                   '<div class="post-meta">' + (t.meta ? esc(t.meta) + ' · ' : '') + repliesOf(t) + ' 回帖</div>' +
                  '</a></li>';
         }).join('')
       : '<li class="mini-empty">暂无匹配的帖子</li>';
@@ -252,9 +244,23 @@
     renderQuick(); renderPaths(); renderExams(); renderPosts();
   }
 
+  /* ---------- 启动：先画空态 + 轮播，再一次 API 拿全首页数据 ---------- */
   renderAll();
   renderAnnounce();
   initBanner();
   bindSearch();
   bindSchool();
+  Auth.mountNavbar();
+
+  api.site.home().then(function (res) {
+    if (!res.ok) return;                     /* 失败时保持「暂无」占位 */
+    state.announce = res.data.announce;
+    state.quick = res.data.quick;
+    state.categories = res.data.categories;
+    state.paths = res.data.paths;
+    state.exams = res.data.exams;
+    state.posts = res.data.posts;
+    renderAll();
+    renderAnnounce();
+  });
 })();
