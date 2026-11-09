@@ -525,6 +525,54 @@ function check(name, cond, extra) {
   await sleep(400);
   check('P1 无结果显示提示', items1().length === 0 && pd1.getElementById('pathList').textContent.indexOf('没找到相关路径') > -1);
 
+  /* ================= E1 真题资源库 ================= */
+  const e1dom = await makeDom('exams.html', { apiDelay: 0 });
+  const ed1 = e1dom.dom.window.document;
+  check('E1 页面无脚本错误', e1dom.errors.length === 0, e1dom.errors.join(' | '));
+  await sleep(150);
+  const cards1 = () => Array.from(ed1.querySelectorAll('.exam-card'));
+  check('E1 默认渲染 4 份已展示真题', cards1().length === 4);
+  check('E1 仅登记文件有徽标', ed1.querySelectorAll('.exam-badge').length === 3);
+
+  /* 分类过滤 */
+  ed1.querySelector('[data-cat="高等数学"]').click();
+  await sleep(50);
+  check('E1 分类过滤', cards1().length === 1 && cards1()[0].textContent.indexOf('高等数学') > -1);
+  ed1.querySelector('[data-cat="全部"]').click();
+  await sleep(50);
+
+  /* 详情弹层：图片真题显示预览 */
+  cards1()[0].click();
+  await sleep(50);
+  check('E1 详情弹层打开并预览图片',
+    ed1.getElementById('examModal').classList.contains('show') &&
+    !!ed1.querySelector('#examModal img'));
+
+  /* 已登录（种子会话 wang）→ 上传弹层 → 未选文件被拦 → API 上传 → 待审核 → 管理员通过 → 可见 */
+  const wangSession = JSON.stringify({ userId: 'u2', loginAt: Date.now() });
+  const e2dom = await makeDom('exams.html', { apiDelay: 0, keys: { campus_net_2_session: wangSession } });
+  const ed2 = e2dom.dom.window.document, ew2 = e2dom.dom.window;
+  await sleep(150);
+  check('E1 登录态导航显示昵称', ed2.body.textContent.indexOf('你好，王同学') > -1);
+  ed2.getElementById('uploadBtn').click();
+  await sleep(50);
+  check('E1 登录后打开上传弹层', ed2.getElementById('uploadModal').classList.contains('show'));
+  ed2.getElementById('uploadTitle').value = '操作系统期末卷';
+  ed2.getElementById('uploadCourse').value = '操作系统';
+  ed2.getElementById('uploadForm').dispatchEvent(new ew2.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(50);
+  check('E1 未选文件被拦', ed2.getElementById('uploadFail').textContent.indexOf('请先选择文件') > -1);
+
+  /* 直接调 API 补 UI 无法模拟的 FileReader 分支：图片实存 → 待审核 → 管理员通过 → 可见 */
+  const upA = await ew2.api.exams.upload({ title: '操作系统期末卷', course: '操作系统', term: '2024-2025 第一学期', category: '数据结构', file: { kind: 'image', name: 'os.png', size: 900, dataUrl: 'data:image/png;base64,xxx' } });
+  check('E1 API 上传成功', upA.ok === true);
+  await ew2.api.auth.logout();
+  await ew2.api.auth.login({ email: 'admin@campus.edu', password: 'admin12345' });
+  await ew2.api.admin.reviewExam(upA.data.id, true);
+  await ew2.api.auth.logout();
+  const cnt = await ew2.api.exams.list({});
+  check('E1 审核通过后前台 +1', cnt.data.list.length === 5);
+
   console.log(results.join('\n'));
   process.exit(process.exitCode || 0);
 })();

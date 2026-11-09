@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="校内网 2.0 —— 真题资源库：按科目浏览、搜索、上传与下载往年真题">
+  <title>真题资源库 | 校园网 2.0</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="index.html" class="logo">
+        <span class="logo-icon">🏫</span>
+        <span class="logo-text">校园网<em>2.0</em></span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">首页</a>
+        <a href="paths.html">企微路径</a>
+        <a href="exams.html" class="active">真题资源</a>
+        <a href="community.html">校园社区</a>
+      </nav>
+      <div class="user-actions">
+        <span data-auth-slot></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-wrap wide">
+
+    <h1 class="page-title">真题资源库</h1>
+    <p class="page-sub">一届帮一届 · 登录后可上传与下载（图片真题可预览下载，PDF 等大文件仅登记信息）</p>
+
+    <div class="community-toolbar">
+      <input class="form-input search-input" type="text" id="searchInput" placeholder="搜索课程 / 标题 / 学期…">
+      <button type="button" class="btn btn-primary" id="uploadBtn">＋ 上传真题</button>
+    </div>
+    <div class="cat-bar" id="catBar"></div>
+
+    <div class="exam-grid" id="examGrid"></div>
+
+    <!-- 上传弹层 -->
+    <div class="sheet-modal" id="uploadModal">
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <h3>上传真题</h3>
+          <button type="button" class="sheet-close" data-close="uploadModal">×</button>
+        </div>
+        <form id="uploadForm" novalidate>
+          <div class="form-row">
+            <label for="uploadTitle">资源标题<span class="req">*</span></label>
+            <input class="form-input" type="text" id="uploadTitle" placeholder="如：2025-2026 学年第一学期期末试卷">
+          </div>
+          <div class="form-grid">
+            <div class="form-row">
+              <label for="uploadCourse">课程名称<span class="req">*</span></label>
+              <input class="form-input" type="text" id="uploadCourse" placeholder="如：高等数学 A（一）">
+            </div>
+            <div class="form-row">
+              <label for="uploadTerm">学年学期</label>
+              <select class="form-input" id="uploadTerm">
+                <option>2025-2026 第一学期</option>
+                <option>2024-2025 第二学期</option>
+                <option>2024-2025 第一学期</option>
+                <option>2023-2024 第二学期</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="uploadCategory">科目分类</label>
+            <select class="form-input" id="uploadCategory"></select>
+          </div>
+          <div class="form-row">
+            <label for="uploadFile">文件<span class="req">*</span></label>
+            <input class="form-input" type="file" id="uploadFile" accept="image/*,.pdf,.zip,.doc,.docx">
+            <p class="hint" id="fileHint">图片（jpg/png/webp，≤1MB）将实际存储可下载；PDF 等大文件仅登记文件信息</p>
+          </div>
+          <p class="form-fail" id="uploadFail"></p>
+          <button type="submit" class="btn-submit" id="uploadSubmit">提 交</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 详情弹层 -->
+    <div class="sheet-modal" id="examModal">
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <h3 id="examTitle"></h3>
+          <button type="button" class="sheet-close" data-close="examModal">×</button>
+        </div>
+        <div id="examMeta" class="exam-meta"></div>
+        <div id="examPreview" class="exam-preview"></div>
+        <p class="form-fail" id="examFail"></p>
+        <button type="button" class="btn btn-primary btn-block" id="downloadBtn">⬇ 下载（需登录）</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/exams.js"></script>
+</body>
+</html>
