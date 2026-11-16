@@ -1,0 +1,47 @@
+import { query } from '../db.js';
+
+export const BOARDS = ['二手交易', '失物招领', '学习交流'];
+
+export async function listApproved(schoolId, { keyword = '', board = '' } = {}) {
+  const kw = keyword.trim().toLowerCase();
+  const [rows] = await query(
+    `SELECT p.* FROM posts p WHERE p.school_id=? AND p.status='approved'
+       AND (?='' OR p.board=?) AND (?='' OR LOWER(CONCAT(p.title,' ',p.content,' ',p.author)) LIKE ?)
+     ORDER BY p.created_at DESC, p.id DESC`, [schoolId, board, board, kw, `%${kw}%`]);
+  return attachReplies(rows);
+}
+
+export async function attachReplies(rows) {
+  if (!rows.length) return rows.map(p => ({ ...p, replies: [] }));
+  const ids = rows.map(r => r.id);
+  const [replies] = await query(
+    `SELECT * FROM replies WHERE post_id IN (?) ORDER BY created_at, id`, [ids]);
+  return rows.map(p => ({ ...p, replies: replies.filter(r => r.post_id === p.id) }));
+}
+
+export async function findById(schoolId, id) {
+  const [rows] = await query(
+    `SELECT * FROM posts WHERE school_id=? AND id=?`, [schoolId, id]);
+  return rows[0] || null;
+}
+
+export async function repliesOf(postId) {
+  const [rows] = await query(
+    `SELECT * FROM replies WHERE post_id=? ORDER BY created_at, id`, [postId]);
+  return rows;
+}
+
+export async function insertPost(p) {
+  const [r] = await query(
+    `INSERT INTO posts (school_id,board,title,content,meta,author_id,author,status)
+     VALUES (?,?,?,?,?,?,?,'pending')`,
+    [p.school_id, p.board, p.title, p.content, p.meta || '', p.author_id, p.author]);
+  return r.insertId;
+}
+
+export async function insertReply(postId, u, content) {
+  const [r] = await query(
+    `INSERT INTO replies (post_id,author_id,author,content) VALUES (?,?,?,?)`,
+    [postId, u.id, u.nickname, content]);
+  return r.insertId;
+}

@@ -1,0 +1,20 @@
+import { query } from '../db.js';
+
+export async function listApproved(schoolId, { keyword = '', category = '' } = {}) {
+  const kw = keyword.trim().toLowerCase();
+  const [rows] = await query(
+    `SELECT * FROM exams WHERE school_id=? AND status='approved' AND visible=1
+       AND (?='' OR category=?) AND (?='' OR LOWER(CONCAT(title,' ',course,' ',category,' ',term)) LIKE ?)
+     ORDER BY downloads DESC`, [schoolId, category, category, kw, `%${kw}%`]);
+  return rows;
+}
+
+export async function insertExam(e) {
+  const [r] = await query(
+    `INSERT INTO exams (school_id,title,course,category,term,uploader_id,uploader,
+       status,visible,file_kind,file_name,file_size,file_path,date)
+     VALUES (?,?,?,?,?,?,?,'pending',0,?,?,?,?,CURRENT_DATE)`,
+    [e.school_id, e.title, e.course, e.category, e.term, e.uploader_id, e.uploader,
+     e.kind, e.name, e.size, e.storedPath]);
+  return r.insertId;
+}
