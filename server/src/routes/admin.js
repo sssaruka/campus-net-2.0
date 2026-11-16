@@ -98,6 +98,7 @@ adminRouter.get('/content', requireAdmin, async (req, res, next) => {
       quick: (await quickDao.listAll(sid)).map(q => ({ id: String(q.id), icon: q.icon,
         name: q.name, route: q.route, order: q.order_num, enabled: !!q.enabled })),
       exams: (await examsDao.listAll(sid)).map(examRow),
+      posts: (await postsDao.listAllWithReplies(sid)).map(p => postRow(p, p.replies)),
       users: await usersDao.listSchoolUsers(sid),
       announce: (await annDao.listAll(sid)).map(a => a.content),
       categories: (await catDao.listAll(sid)).map(c => c.name)

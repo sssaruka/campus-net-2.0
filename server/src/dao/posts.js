@@ -19,6 +19,14 @@ export async function attachReplies(rows) {
   return rows.map(p => ({ ...p, replies: replies.filter(r => r.post_id === p.id) }));
 }
 
+/* 后台内容快照：全量帖子（含各状态）+ 回帖聚合 */
+export async function listAllWithReplies(schoolId) {
+  const [rows] = await query(
+    `SELECT p.* FROM posts p WHERE p.school_id=? ORDER BY p.created_at DESC, p.id DESC`,
+    [schoolId]);
+  return attachReplies(rows);
+}
+
 export async function findById(schoolId, id) {
   const [rows] = await query(
     `SELECT * FROM posts WHERE school_id=? AND id=?`, [schoolId, id]);

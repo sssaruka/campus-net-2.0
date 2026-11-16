@@ -19,13 +19,18 @@ test.beforeEach(async () => {
   await query(`INSERT INTO categories (school_id,name) VALUES (1,'高等数学')`);
 });
 
-test('content 返回本校全量，users 带派生计数与中文状态', async () => {
+test('content 返回本校全量（含 posts），users 带派生计数与中文状态', async () => {
   await query(`INSERT INTO quick_links (school_id,icon,name,route,order_num,enabled)
     VALUES (1,'📝','入口','企微 → x',1,1)`);
   await query(`INSERT INTO posts (school_id,board,title,content,author_id,author,status)
     VALUES (1,'学习交流','帖','x',2,'王','approved')`);
+  await query(`INSERT INTO replies (post_id,author_id,author,content)
+    VALUES (1,2,'王','回帖一条')`);
   const res = await req.get('/api/admin/content').set('Cookie', ADM);
   assert.equal(res.body.ok, true);
+  assert.ok(Array.isArray(res.body.data.posts), 'content 必须含 posts（概览/社区视图依赖）');
+  assert.equal(res.body.data.posts.length, 1);
+  assert.equal(res.body.data.posts[0].replies.length, 1);
   assert.equal(res.body.data.users.length, 2);
   assert.equal(res.body.data.users[0].status, '正常');
   assert.equal(typeof res.body.data.users[0].join, 'string');
