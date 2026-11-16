@@ -1,5 +1,8 @@
 import express from 'express';
 import multer from 'multer';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { config } from './config.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { withAuth, withSchool } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
@@ -25,6 +28,11 @@ app.use('/api/paths', pathsRouter);
 app.use('/api/exams', examsRouter);
 app.use('/api/posts', postsRouter);
 app.use('/api/admin', adminRouter);
+
+/* 静态站与上传文件（本地开发一个源直达；生产由 nginx 接管，此处仅为兜底） */
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use('/', express.static(path.join(__dirname, '../../'), { index: 'index.html' }));
+app.use('/uploads', express.static(path.join(config.uploadsDir)));
 
 /* multer 上传超限 → 友好 400（默认会抛 500） */
 app.use((err, req, res, next) => {

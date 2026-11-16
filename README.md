@@ -59,9 +59,9 @@ cp .env.example .env           # 按需改密钥；.env.test 指向测试库
 npm run seed                   # 播种 + 打印管理员 TOTP 绑定密钥
 npm start                      # 127.0.0.1:3000
 
-# 3) 前端静态 + 转发（开发用）
-#    仓库根起一个静态服务器（如 npx serve . 或 python -m http.server），
-#    再把 /api 转到 3000（或直接改用 deploy/nginx-campus.conf）
+# 3) 浏览器打开 http://127.0.0.1:3000 即可
+#    开发模式下 Express 同时服务静态页与 /uploads（生产由 nginx 接管），
+#    静态页与 API 同源，勿用 file:// 或其他端口打开（/api 会不可达）。
 ```
 
 ## 测试

@@ -1,5 +1,9 @@
 .claude/
 .workbuddy/memory/
+.workbuddy/driver/
+.workbuddy/banner-*.png
+.workbuddy/api-dev.log
+server/api-dev.log
 ~$*
 server/node_modules/
 server/.env

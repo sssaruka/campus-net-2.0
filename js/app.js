@@ -196,7 +196,9 @@
       if (cur === total + 1 || cur === 0) {
         jumping = true;
         setTimeout(function () {
-          jump(cur === total + 1 ? 1 : total);
+          var back = cur === total + 1 ? 1 : total;
+          cur = back;            /* 关键：游标随瞬跳一起复位，否则下一页冲出轨道外（整屏空白） */
+          jump(back);
           jumping = false;
         }, 520);
       }

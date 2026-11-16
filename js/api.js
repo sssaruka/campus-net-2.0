@@ -99,6 +99,9 @@
     }
   };
 
+  /* 「全部」是前端的"不过滤"标签，后端契约是空串 */
+  function normFilter(v) { return v === '全部' ? '' : (v || ''); }
+
   /* ================= site / paths ================= */
   api.site = { home: function () { return http('GET', '/site/home'); } };
 
@@ -106,7 +109,7 @@
     list: function (q) {
       q = q || {};
       return http('GET', '/paths?keyword=' + encodeURIComponent(q.keyword || '') +
-        '&category=' + encodeURIComponent(q.category || ''));
+        '&category=' + encodeURIComponent(normFilter(q.category)));
     }
   };
 
@@ -125,7 +128,7 @@
     list: function (q) {
       q = q || {};
       return http('GET', '/exams?keyword=' + encodeURIComponent(q.keyword || '') +
-        '&category=' + encodeURIComponent(q.category || ''));
+        '&category=' + encodeURIComponent(normFilter(q.category)));
     },
 
     /* 页面传 { kind, name, size, dataUrl }（exams.js 已用 FileReader 读好）；
@@ -157,7 +160,7 @@
     list: function (q) {
       q = q || {};
       return http('GET', '/posts?keyword=' + encodeURIComponent(q.keyword || '') +
-        '&board=' + encodeURIComponent(q.board || ''));
+        '&board=' + encodeURIComponent(normFilter(q.board)));
     },
     get: function (id) { return http('GET', '/posts/' + id); },
     create: function (data) {
