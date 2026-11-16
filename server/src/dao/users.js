@@ -19,3 +19,27 @@ export async function findUserWithContext(id) {
   u.status_db = u.status;
   return u;
 }
+
+export async function findByEmail(email) {
+  const [rows] = await query(
+    `SELECT u.*, s.code AS school_code, s.name AS school_name, s.status AS school_status
+     FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.email = ?`,
+    [String(email).toLowerCase()]);
+  const u = rows[0];
+  if (!u) return null;
+  u.status_db = u.status;
+  return u;
+}
+
+export async function emailExists(email) {
+  const [rows] = await query(`SELECT id FROM users WHERE email=?`, [email]);
+  return rows.length > 0;
+}
+
+export async function createUser(u) {
+  const [r] = await query(
+    `INSERT INTO users (school_id,nickname,email,password_hash,degree,year,role,status)
+     VALUES (?,?,?,?,?,?,'student','pending')`,
+    [u.school_id, u.nickname, u.email, u.password_hash, u.degree, u.year]);
+  return r.insertId;
+}
