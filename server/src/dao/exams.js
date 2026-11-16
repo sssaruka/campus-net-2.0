@@ -18,3 +18,22 @@ export async function insertExam(e) {
      e.kind, e.name, e.size, e.storedPath]);
   return r.insertId;
 }
+
+export async function findApprovedVisible(schoolId, id) {
+  const [rows] = await query(
+    `SELECT * FROM exams WHERE school_id=? AND id=? AND status='approved' AND visible=1`,
+    [schoolId, id]);
+  return rows[0] || null;
+}
+
+export async function findExamOwned(schoolId, id) {
+  const [rows] = await query(
+    `SELECT * FROM exams WHERE school_id=? AND id=?`, [schoolId, id]);
+  return rows[0] || null;
+}
+
+export const bumpDownloads = async id =>
+  query(`UPDATE exams SET downloads=downloads+1 WHERE id=?`, [id]);
+
+export const updateStatus = (id, status, visible) =>
+  query(`UPDATE exams SET status=?, visible=? WHERE id=?`, [status, visible, id]);

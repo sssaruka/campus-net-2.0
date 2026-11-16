@@ -34,6 +34,17 @@ examsRouter.get('/', requireSchool, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+examsRouter.post('/:id/download', requireSchool, requireLogin, async (req, res, next) => {
+  try {
+    const e = await dao.findApprovedVisible(req.school.id, Number(req.params.id));
+    if (!e)
+      return res.status(404).json({ ok: false, message: '资源不存在或未公开展示' });
+    await dao.bumpDownloads(e.id);
+    res.json({ ok: true, data: { id: String(e.id), title: e.title, course: e.course,
+      file: examRow(e).file } });
+  } catch (e) { next(e); }
+});
+
 examsRouter.post('/', requireSchool, requireLogin, upload.single('file'), async (req, res, next) => {
   try {
     const { title, course, term, category } = req.body || {};
