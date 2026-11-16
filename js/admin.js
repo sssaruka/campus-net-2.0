@@ -1,20 +1,25 @@
 /* ============================================================
-   校园网 2.0 —— 管理后台脚本
-   模块：概览 / 快捷入口 / 企微路径 / 真题资源 / 校园社区 / 用户中心 / 设置
-   数据写入 localStorage，前台 index.html 读取同一份数据
+   校园网 2.0 —— 管理后台脚本（真后端版）
+   模块：概览 / 快捷入口 / 企微路径 / 真题资源 / 校园社区 / 注册审批 /
+         用户中心 / 公告与设置 / 学校管理（仅平台超管）
+   数据层：启动时 guard → 一次拉全量快照（content/stats/storage/待审/
+   学校），写操作走 api.admin.* 后 refresh() 重新拉取渲染。
    ============================================================ */
 (function () {
   'use strict';
 
-  var DB = api.db;   /* 统一数据层的同步门面（启动时已过管理员闸门） */
   var viewEl = document.getElementById('view');
   var sideNav = document.getElementById('sideNav');
   var modalRoot = document.getElementById('modalRoot');
   var toastRoot = document.getElementById('toastRoot');
 
-  /* 页面状态 */
+  /* 页面状态：DB 为服务端快照（形状与旧 defaultDB 一致） */
+  var ME = null;                 /* 当前管理员（guard 返回） */
+  var DB = { quick: [], paths: [], exams: [], posts: [], users: [],
+             announce: [], categories: [] };
   var state = {
     view: 'home',
+    stats: null, storage: null, pending: [], schools: [],
     kw: { quick: '', paths: '', exams: '', posts: '', users: '' },
     filter: {
       pathStatus: 'all',
@@ -37,6 +42,19 @@
     el.textContent = msg;
     toastRoot.appendChild(el);
     setTimeout(function () { el.remove(); }, 2200);
+  }
+
+  /* 服务端返回统一处理：失败弹 message 并中断后续 */
+  function handle(res, okMsg) {
+    if (res.ok) { if (okMsg) toast(okMsg, 'ok'); refresh(); return true; }
+    toast(res.message || '操作失败', 'err');
+    return false;
+  }
+
+  function findIn(collection, id) {
+    var arr = DB[collection] || [];
+    for (var i = 0; i < arr.length; i++) if (String(arr[i].id) === String(id)) return arr[i];
+    return null;
   }
 
   function closeModal() { modalRoot.innerHTML = ''; }
@@ -67,6 +85,23 @@
       yes.onclick = function () { closeModal(); resolve(true); };
       no.onclick = function () { closeModal(); resolve(false); };
     });
+  }
+
+  /* 一次性展示 TOTP 绑定码（任命/重置后，关闭不可再看） */
+  function showTotpProvision(title, data) {
+    showModal(
+      '<div class="modal" style="width:460px">' +
+        '<div class="modal-head">' + esc(title) + ' · 动态口令绑定</div>' +
+        '<div class="modal-body">' +
+          '<p class="modal-text">请让该管理员<b>立即</b>打开微信「腾讯身份验证器」小程序 → 添加令牌 → 手动输入以下密钥。此码仅展示一次，关闭后无法再查看。</p>' +
+          '<p style="font-size:20px;letter-spacing:2px;text-align:center;background:#f0f9ff;' +
+            'border:1px dashed #38bdf8;border-radius:8px;padding:12px;margin:12px 0">' +
+            esc(data.totpSecret) + '</p>' +
+          '<p class="cell-sub" style="word-break:break-all">' + esc(data.otpauthUrl || '') + '</p>' +
+        '</div>' +
+        '<div class="modal-foot"><button class="btn btn-primary" data-act="close-modal">已绑定，关闭</button></div>' +
+      '</div>'
+    );
   }
 
   /* 表单弹窗 */
@@ -124,55 +159,56 @@
     return data;
   }
 
-  /* 通用删除 */
+  /* 通用删除（按集合分发到对应接口） */
+  var REMOVE_API = {
+    quick: function (id) { return api.admin.removeQuick(id); },
+    paths: function (id) { return api.admin.removePath(id); },
+    exams: function (id) { return api.admin.removeExam(id); }
+  };
   function removeItem(collection, id, name) {
     confirmBox('删除确认', '确定删除「' + name + '」吗？删除后不可恢复。', '删除').then(function (ok) {
       if (!ok) return;
-      DB.remove(collection, id);
-      toast('已删除', 'ok');
+      REMOVE_API[collection](id).then(function (res) { handle(res, '已删除'); });
+    });
+  }
+
+  /* ================= 快照刷新 ================= */
+  function refresh() {
+    var isSuper = ME && ME.role === 'super';
+    var jobs = [api.admin.content(), api.admin.stats(), api.admin.storageUsage()];
+    jobs.push(isSuper ? api.admin.listSchools() : api.admin.listUsers('待审核'));
+    return Promise.all(jobs).then(function (rs) {
+      if (rs[0].ok) DB = rs[0].data;               /* 超管无本校内容，保持空快照 */
+      if (rs[1].ok) state.stats = rs[1].data;
+      if (rs[2].ok) state.storage = rs[2].data;
+      state.pending = !isSuper && rs[3] && rs[3].ok ? rs[3].data : [];
+      state.schools = isSuper && rs[3] && rs[3].ok ? rs[3].data : [];
       render();
     });
   }
 
-  /* ================= 统计 ================= */
-  function stats() {
-    var db = DB.get();
-    var count = function (arr, fn) { return arr.filter(fn).length; };
-    return {
-      paths: db.paths.length,
-      pathsOnline: count(db.paths, function (p) { return p.status === 'online'; }),
-      exams: count(db.exams, function (e) { return e.status === 'approved'; }),
-      examsPending: count(db.exams, function (e) { return e.status === 'pending'; }),
-      examsHidden: count(db.exams, function (e) { return e.status === 'approved' && !e.visible; }),
-      posts: count(db.posts, function (p) { return p.status === 'approved'; }),
-      postsPending: count(db.posts, function (p) { return p.status === 'pending'; }),
-      postsBanned: count(db.posts, function (p) { return p.status === 'banned'; }),
-      users: db.users.length,
-      usersBanned: count(db.users, function (u) { return u.status !== '正常'; }),
-      quick: count(db.quick, function (q) { return q.enabled !== false; })
-    };
-  }
-
   /* ================= 视图：概览 ================= */
   function viewHome() {
-    var s = stats();
-    var db = DB.get();
+    if (ME && ME.role === 'super') return viewSchools();     /* 超管默认进学校管理 */
+
+    var s = state.stats || {};
 
     var statHTML =
       '<div class="stat-grid">' +
-        statCard('企微路径', s.paths, 'blue', '上架 ' + s.pathsOnline + ' 条') +
-        statCard('真题资源', s.exams, s.examsPending ? 'warn' : 'green', '待审核 ' + s.examsPending + ' 份') +
-        statCard('社区帖子', s.posts, s.postsPending ? 'warn' : 'green', '待审核 ' + s.postsPending + ' · 封禁 ' + s.postsBanned) +
-        statCard('注册用户', s.users, s.usersBanned ? 'danger' : 'green', '异常 ' + s.usersBanned + ' 人') +
+        statCard('企微路径', s.paths || 0, 'blue', '上架 ' + (s.pathsOnline || 0) + ' 条') +
+        statCard('真题资源', s.exams || 0, s.examsPending ? 'warn' : 'green', '待审核 ' + (s.examsPending || 0) + ' 份') +
+        statCard('社区帖子', s.posts || 0, s.postsPending ? 'warn' : 'green', '待审核 ' + (s.postsPending || 0) + ' · 封禁 ' + (s.postsBanned || 0)) +
+        statCard('注册用户', s.users || 0, state.pending.length ? 'warn' : 'green', '待审注册 ' + state.pending.length + ' · 异常 ' + (s.usersBanned || 0)) +
       '</div>';
 
     var funcs = [
-      { v: 'quick', icon: '⚡', name: '常用快捷入口', desc: '管理首页一行的高频入口：图标、名称、跳转路径与显示顺序', meta: '当前启用 ' + s.quick + ' 个' },
-      { v: 'paths', icon: '🧭', name: '企微路径导航', desc: '新增、编辑办事路径，填写直达链接，可随时上/下架', meta: '共 ' + s.paths + ' 条路径' },
-      { v: 'exams', icon: '📚', name: '真题资源库', desc: '审核用户上传的真题，通过后归类科目并选择是否前台展示', meta: '待审核 ' + s.examsPending + ' 份' },
-      { v: 'posts', icon: '💬', name: '校园社区', desc: '按板块审核帖子，对违规内容执行封禁、下架或删除', meta: '待审核 ' + s.postsPending + ' 条' },
-      { v: 'users', icon: '👥', name: '用户中心', desc: '查看用户资料与活跃度，处理禁言、封禁与角色调整', meta: '共 ' + s.users + ' 位用户' },
-      { v: 'settings', icon: '⚙️', name: '公告与设置', desc: '维护首页滚动公告、真题分类字典，以及数据初始化', meta: db.announce.length + ' 条公告 · ' + db.categories.length + ' 个分类' }
+      { v: 'approvals', icon: '🧾', name: '注册审批', desc: '审核新注册用户：通过后即可登录；驳回即删除该注册', meta: '待审 ' + state.pending.length + ' 人' },
+      { v: 'quick', icon: '⚡', name: '常用快捷入口', desc: '管理首页一行的高频入口：图标、名称、跳转路径与显示顺序', meta: '当前启用 ' + (s.quick || 0) + ' 个' },
+      { v: 'paths', icon: '🧭', name: '企微路径导航', desc: '新增、编辑办事路径，填写直达链接，可随时上/下架', meta: '共 ' + (s.paths || 0) + ' 条路径' },
+      { v: 'exams', icon: '📚', name: '真题资源库', desc: '审核用户上传的真题，通过后归类科目并选择是否前台展示', meta: '待审核 ' + (s.examsPending || 0) + ' 份' },
+      { v: 'posts', icon: '💬', name: '校园社区', desc: '按板块审核帖子，对违规内容执行封禁、下架或删除', meta: '待审核 ' + (s.postsPending || 0) + ' 条' },
+      { v: 'users', icon: '👥', name: '用户中心', desc: '查看用户资料与活跃度，处理禁言、封禁与角色调整', meta: '共 ' + (s.users || 0) + ' 位用户' },
+      { v: 'settings', icon: '⚙️', name: '公告与设置', desc: '维护首页滚动公告、真题分类字典，以及数据初始化', meta: DB.announce.length + ' 条公告 · ' + DB.categories.length + ' 个分类' }
     ];
 
     var funcHTML = '<div class="func-grid">' + funcs.map(function (f) {
@@ -183,8 +219,8 @@
       '</a>';
     }).join('') + '</div>';
 
-    var todoExam = db.exams.filter(function (e) { return e.status === 'pending'; }).slice(0, 3);
-    var todoPost = db.posts.filter(function (p) { return p.status === 'pending'; }).slice(0, 3);
+    var todoExam = DB.exams.filter(function (e) { return e.status === 'pending'; }).slice(0, 3);
+    var todoPost = DB.posts.filter(function (p) { return p.status === 'pending'; }).slice(0, 3);
     var todos = todoExam.map(function (e) {
       return '<li><span class="badge badge-orange">真题</span><span class="todo-text">' + esc(e.course) + '（' + esc(e.uploader) + '）</span>' +
         '<button class="btn btn-sm btn-ok" data-act="exam-approve" data-id="' + e.id + '">通过</button>' +
@@ -196,22 +232,21 @@
     }));
 
     var todoHTML = '<div class="card"><div class="card-title">⏳ 待处理事项' +
-      '<span class="count">共 ' + (s.examsPending + s.postsPending) + ' 条</span></div>' +
+      '<span class="count">共 ' + ((s.examsPending || 0) + (s.postsPending || 0) + state.pending.length) + ' 条</span></div>' +
       (todos.length ? '<ul class="todo-list">' + todos.join('') + '</ul>'
                     : '<p class="empty-row">全部处理完毕，今天可以早点收工 🎉</p>') + '</div>';
 
-    /* 存储用量（localStorage 按 UTF-16 估算，约 5MB 上限） */
-    var bytes = 0;
-    try { bytes = (localStorage.getItem('campus_net_2_db_v2') || '').length * 2; } catch (e) { bytes = 0; }
-    var pct = Math.min(100, Math.round(bytes / (5 * 1024 * 1024) * 100));
+    /* 存储用量：本校上传目录磁盘用量 / 配额 */
+    var st = state.storage || { used: 0, total: 1, percent: 0 };
+    var mb = st.used / 1048576, totalMb = st.total / 1048576;
     var storageHTML =
       '<div class="card"><div class="card-title">🗄️ 存储用量' +
-        '<span class="count">' + (bytes / 1048576).toFixed(2) + ' MB / 5 MB</span></div>' +
-        '<div class="storage-bar" id="storageBar"><i style="width:' + pct + '%' + (pct > 80 ? '" class="warn"' : '"') + '></i></div>' +
-        '<p class="hint" style="margin-top:8px">演示环境数据存于浏览器 localStorage（约 5MB）。' +
-        (pct > 80 ? '⚠️ 用量已超过 80%，建议删除旧真题图片。' : '空间充足。') + '</p></div>';
+        '<span class="count">' + mb.toFixed(2) + ' MB / ' + totalMb.toFixed(0) + ' MB</span></div>' +
+        '<div class="storage-bar" id="storageBar"><i style="width:' + st.percent + '%' + (st.percent > 80 ? '" class="warn"' : '"') + '></i></div>' +
+        '<p class="hint" style="margin-top:8px">本校真题图片占用服务器磁盘（配额 ' + totalMb.toFixed(0) + ' MB）。' +
+        (st.percent > 80 ? '⚠️ 用量已超过 80%，建议驳回低质量真题以释放空间。' : '空间充足。') + '</p></div>';
 
-    return '<div class="page-head"><div><h1>后台概览</h1><p>站点数据总览，点击功能卡片进入对应管理页</p></div></div>' +
+    return '<div class="page-head"><div><h1>后台概览</h1><p>' + esc((ME && ME.school ? ME.school.name : '') + ' · 站点数据总览') + '</p></div></div>' +
       statHTML + todoHTML + storageHTML +
       '<div class="card"><div class="card-title">🧩 功能模块</div>' + funcHTML + '</div>';
   }
@@ -223,9 +258,30 @@
       '<div class="stat-note">' + esc(note) + '</div></div>';
   }
 
+  /* ================= 视图：注册审批 ================= */
+  function viewApprovals() {
+    var rows = state.pending.map(function (u) {
+      return '<tr>' +
+        '<td class="cell-title">' + esc(u.nickname) + '</td>' +
+        '<td class="cell-sub">' + esc(u.email) + '</td>' +
+        '<td class="cell-sub">' + esc(u.degree || '') + ' ' + esc(u.year || '') + '</td>' +
+        '<td class="cell-sub">' + esc(u.join) + '</td>' +
+        '<td><div class="ops">' +
+          '<button class="btn btn-sm btn-ok" data-act="approve-pass" data-id="' + u.id + '">通过</button>' +
+          '<button class="btn btn-sm btn-danger-ghost" data-act="approve-reject" data-id="' + u.id + '">驳回</button>' +
+        '</div></td></tr>';
+    }).join('');
+
+    return pageHead('注册审批', '新注册用户需通过审核方可登录；驳回将删除该注册（同邮箱可重新注册）') +
+      '<div class="card"><div class="table-wrap"><table class="data"><thead><tr>' +
+        '<th>昵称</th><th>邮箱</th><th>学历 / 年级</th><th style="width:110px">提交时间</th><th style="width:150px">操作</th>' +
+      '</tr></thead><tbody>' + (rows || emptyRow(5)) + '</tbody></table></div>' +
+      (state.pending.length ? '' : '<p class="empty-row">暂无待审核注册</p>') + '</div>';
+  }
+
   /* ================= 视图：快捷入口 ================= */
   function viewQuick() {
-    var list = DB.list('quick')
+    var list = DB.quick
       .filter(function (q) { return !state.kw.quick || (q.name + q.route).toLowerCase().indexOf(state.kw.quick.toLowerCase()) > -1; })
       .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
 
@@ -267,16 +323,15 @@
       onSubmit: function (d) {
         if (!d.name) { toast('请填写入口名称', 'err'); return false; }
         d.order = Number(d.order) || 99;
-        if (item) { DB.update('quick', item.id, d); toast('已保存', 'ok'); }
-        else { DB.add('quick', d); toast('已新增入口', 'ok'); }
-        render();
+        api.admin.saveQuick(item ? Object.assign({ id: item.id }, d) : d)
+          .then(function (res) { handle(res, item ? '已保存' : '已新增入口'); });
       }
     });
   }
 
   /* ================= 视图：企微路径 ================= */
   function viewPaths() {
-    var list = DB.list('paths')
+    var list = DB.paths
       .filter(function (p) { return state.filter.pathStatus === 'all' || p.status === state.filter.pathStatus; })
       .filter(function (p) { return !state.kw.paths || (p.name + p.route).toLowerCase().indexOf(state.kw.paths.toLowerCase()) > -1; })
       .sort(function (a, b) { return (b.views || 0) - (a.views || 0); });
@@ -322,24 +377,21 @@
       onSubmit: function (d) {
         if (!d.name || !d.route) { toast('名称与路径步骤为必填项', 'err'); return false; }
         d.views = Number(d.views) || 0;
-        d.updated = DB.today();
-        if (item) { DB.update('paths', item.id, d); toast('已保存', 'ok'); }
-        else { DB.add('paths', d); toast('已新增路径', 'ok'); }
-        render();
+        api.admin.savePath(item ? Object.assign({ id: item.id }, d) : d)
+          .then(function (res) { handle(res, item ? '已保存' : '已新增路径'); });
       }
     });
   }
 
   /* ================= 视图：真题资源 ================= */
   function viewExams() {
-    var db = DB.get();
-    var list = db.exams
+    var list = DB.exams
       .filter(function (e) { return state.filter.examStatus === 'all' || e.status === state.filter.examStatus; })
       .filter(function (e) { return state.filter.examCat === 'all' || e.category === state.filter.examCat; })
       .filter(function (e) { return !state.kw.exams || (e.course + e.title + e.uploader + e.term).toLowerCase().indexOf(state.kw.exams.toLowerCase()) > -1; })
       .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
 
-    var catOptions = db.categories.map(function (c) { return [c, c]; });
+    var catOptions = DB.categories.map(function (c) { return [c, c]; });
 
     var rows = list.map(function (e) {
       var statusBadge =
@@ -385,7 +437,6 @@
   }
 
   function examForm(item) {
-    var db = DB.get();
     formModal({
       title: item ? '编辑真题资源' : '录入真题资源',
       values: item,
@@ -393,29 +444,26 @@
         { key: 'course', label: '课程名称', required: true, placeholder: '如：高等数学 A（一）' },
         { key: 'title', label: '资源标题', placeholder: '如：2025-2026 学年第一学期期末试卷' },
         { key: 'term', label: '学年学期', placeholder: '如：2025-2026 第一学期' },
-        { key: 'uploader', label: '上传者', placeholder: '如：李同学' },
-        { key: 'category', label: '资源分类', type: 'select', options: db.categories, def: db.categories[0] },
+        { key: 'uploader', label: '上传者（展示用）', placeholder: '如：李同学' },
+        { key: 'category', label: '资源分类', type: 'select', options: DB.categories, def: DB.categories[0] },
         { key: 'status', label: '审核状态', type: 'select', options: [['pending', '待审核'], ['approved', '已通过'], ['rejected', '已驳回']], def: 'pending' },
         { key: 'visible', label: '前台展示', type: 'switch', hint: '需审核通过后才会真正展示', def: false }
       ],
       onSubmit: function (d) {
-        if (!d.course) { toast('请填写课程名称', 'err'); return false; }
-        d.date = item ? item.date : DB.today();
-        if (item) { DB.update('exams', item.id, d); toast('已保存', 'ok'); }
-        else {
-          d.downloads = 0; d.likes = 0;
-          DB.add('exams', d); toast('已录入真题', 'ok');
+        if (!d.course || !d.title) { toast('请填写课程名称与资源标题', 'err'); return false; }
+        if (item) {
+          api.admin.updateExam(item.id, d).then(function (res) { handle(res, '已保存'); });
+        } else {
+          api.admin.createExam(d).then(function (res) { handle(res, '已录入真题'); });
         }
-        render();
       }
     });
   }
 
   /* ================= 视图：校园社区 ================= */
   function viewPosts() {
-    var db = DB.get();
     var boards = ['二手交易', '失物招领', '学习交流'];
-    var list = db.posts
+    var list = DB.posts
       .filter(function (p) { return state.filter.postBoard === 'all' || p.board === state.filter.postBoard; })
       .filter(function (p) { return state.filter.postStatus === 'all' || p.status === state.filter.postStatus; })
       .filter(function (p) { return !state.kw.posts || (p.title + p.author + p.board).toLowerCase().indexOf(state.kw.posts.toLowerCase()) > -1; });
@@ -461,7 +509,7 @@
 
   /* ================= 视图：用户中心 ================= */
   function viewUsers() {
-    var list = DB.list('users').filter(function (u) {
+    var list = DB.users.filter(function (u) {
       return !state.kw.users || (u.name + u.sid + u.college).toLowerCase().indexOf(state.kw.users.toLowerCase()) > -1;
     });
 
@@ -469,22 +517,27 @@
       var badge =
         u.status === '正常' ? '<span class="badge badge-green">正常</span>' :
         u.status === '禁言' ? '<span class="badge badge-orange">禁言</span>' :
+        u.status === '待审核' ? '<span class="badge badge-orange">待审核</span>' :
         '<span class="badge badge-red">封禁</span>';
 
       var ops = '<button class="btn btn-sm btn-ghost" data-act="user-edit" data-id="' + u.id + '">编辑</button>';
       if (u.status === '正常') {
         ops += '<button class="btn btn-sm btn-warn" data-act="user-mute" data-id="' + u.id + '">禁言</button>' +
                '<button class="btn btn-sm btn-danger-ghost" data-act="user-ban" data-id="' + u.id + '">封禁</button>';
-      } else {
+      } else if (u.status !== '待审核') {
         ops += '<button class="btn btn-sm btn-ok" data-act="user-restore" data-id="' + u.id + '">恢复正常</button>';
       }
-      ops += '<button class="btn btn-sm btn-danger-ghost" data-act="user-del" data-id="' + u.id + '">删除</button>';
+      if (u.status === '待审核') {
+        ops += '<button class="btn btn-sm btn-ok" data-act="approve-pass" data-id="' + u.id + '">通过注册</button>' +
+               '<button class="btn btn-sm btn-danger-ghost" data-act="approve-reject" data-id="' + u.id + '">驳回</button>';
+      }
 
       return '<tr' + (u.status === '正常' ? '' : ' class="row-muted"') + '>' +
         '<td class="cell-title">' + esc(u.name) + '</td>' +
         '<td class="cell-sub">' + esc(u.sid) + '</td>' +
         '<td class="cell-sub">' + esc(u.college) + '</td>' +
-        '<td><select data-change="user-role" data-id="' + u.id + '" style="min-width:90px">' +
+        '<td><select data-change="user-role" data-id="' + u.id + '" style="min-width:90px"' +
+          (u.role === 'super' ? ' disabled' : '') + '>' +
           [['student', '学生'], ['admin', '管理员']].map(function (o) {
             return '<option value="' + o[0] + '"' + (u.role === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
           }).join('') + '</select></td>' +
@@ -494,7 +547,7 @@
         '<td><div class="ops">' + ops + '</div></td></tr>';
     }).join('');
 
-    return pageHead('用户中心', '查看用户资料与活跃度，处理禁言 / 封禁 / 角色调整') +
+    return pageHead('用户中心', '查看用户资料与活跃度，处理禁言 / 封禁 / 角色调整（角色调整需平台超管）') +
       '<div class="card"><div class="toolbar">' +
         '<input type="text" placeholder="搜索姓名 / 学号 / 学院" value="' + esc(state.kw.users) + '" data-input="kw-users">' +
         '<button class="btn btn-primary" data-act="user-new">＋ 新增用户</button>' +
@@ -506,35 +559,34 @@
 
   function userForm(item) {
     formModal({
-      title: item ? '编辑用户' : '新增用户',
+      title: item ? '编辑用户' : '新增用户（学生）',
       values: item,
       fields: [
         { key: 'name', label: '姓名', required: true, placeholder: '如：李同学' },
         { key: 'sid', label: '学号', placeholder: '如：2024010101' },
         { key: 'college', label: '学院', placeholder: '如：计算机学院' },
-        { key: 'email', label: '邮箱（选填，可登录）', placeholder: '如：new@demo.edu' },
-        { key: 'password', label: '密码（选填）', placeholder: '至少 8 位' },
-        { key: 'role', label: '角色', type: 'select', options: [['student', '学生'], ['admin', '管理员']], def: 'student' },
-        { key: 'status', label: '账号状态', type: 'select', options: [['正常', '正常'], ['禁言', '禁言'], ['封禁', '封禁']], def: '正常' }
+        { key: 'email', label: '邮箱（可登录）', placeholder: '如：new@demo.edu' },
+        { key: 'password', label: item ? '密码（留空不修改）' : '密码', placeholder: '至少 8 位' }
       ],
       onSubmit: function (d) {
         if (!d.name) { toast('请填写姓名', 'err'); return false; }
-        if (item) { DB.update('users', item.id, d); toast('已保存', 'ok'); }
-        else {
-          d.uploads = 0; d.posts = 0; d.join = DB.today();
-          d.nickname = d.name; d.status = d.status || '正常'; d.role = d.role || 'student';
-          DB.add('users', d); toast('已新增用户', 'ok');
+        d.nickname = d.name;
+        if (item) {
+          var patch = { nickname: d.name, name: d.name, sid: d.sid, college: d.college,
+            email: d.email || undefined };
+          if (d.password) patch.password = d.password;
+          api.admin.updateUser(item.id, patch).then(function (res) { handle(res, '已保存'); });
+        } else {
+          if (!d.email || !d.password) { toast('新增用户需填写邮箱与密码', 'err'); return false; }
+          api.admin.createUser(d).then(function (res) { handle(res, '已新增用户'); });
         }
-        render();
       }
     });
   }
 
   /* ================= 视图：公告与设置 ================= */
   function viewSettings() {
-    var db = DB.get();
-
-    var announceRows = db.announce.map(function (a, i) {
+    var announceRows = DB.announce.map(function (a, i) {
       return '<tr><td class="cell-sub">' + (i + 1) + '</td><td>' + esc(a) + '</td>' +
         '<td><div class="ops">' +
           '<button class="btn btn-sm btn-ghost" data-act="announce-edit" data-index="' + i + '">编辑</button>' +
@@ -542,24 +594,64 @@
         '</div></td></tr>';
     }).join('');
 
-    var catHTML = db.categories.map(function (c) {
+    var catHTML = DB.categories.map(function (c) {
       return '<span class="badge badge-blue" style="margin:0 6px 6px 0;display:inline-flex;align-items:center;gap:6px">' +
         esc(c) + '<b data-act="cat-del" data-name="' + esc(c) + '" style="cursor:pointer;color:#A84E42">×</b></span>';
     }).join('');
 
     return pageHead('公告与设置', '维护首页滚动公告、真题分类字典，以及站点数据初始化') +
-      '<div class="card"><div class="card-title">📢 首页滚动公告<span class="count">' + db.announce.length + ' 条，前台每 3.5 秒轮播</span></div>' +
+      '<div class="card"><div class="card-title">📢 首页滚动公告<span class="count">' + DB.announce.length + ' 条，前台每 3.5 秒轮播</span></div>' +
         '<div class="table-wrap"><table class="data"><thead><tr><th style="width:50px">#</th><th>公告内容</th><th style="width:150px">操作</th></tr></thead>' +
         '<tbody>' + (announceRows || emptyRow(3)) + '</tbody></table></div>' +
         '<button class="btn btn-primary btn-sm" style="margin-top:12px" data-act="announce-new">＋ 新增公告</button></div>' +
 
-      '<div class="card"><div class="card-title">🏷️ 真题分类字典<span class="count">' + db.categories.length + ' 个</span></div>' +
+      '<div class="card"><div class="card-title">🏷️ 真题分类字典<span class="count">' + DB.categories.length + ' 个</span></div>' +
         '<div>' + catHTML + '</div>' +
-        '<button class="btn btn-ghost btn-sm" style="margin-top:10px" data-act="cat-new">＋ 新增分类</button></div>' +
+        '<button class="btn btn-ghost btn-sm" style="margin-top:10px" data-act="cat-new">＋ 新增分类</button>' +
+        '<p class="hint" style="margin-top:8px">删除分类后，该分类下的真题会归为「未分类」。</p></div>' +
 
       '<div class="card"><div class="card-title">🗄️ 数据管理</div>' +
-        '<p class="cell-sub" style="margin-bottom:12px">所有数据保存在浏览器本地（localStorage）。恢复默认数据会清空当前全部改动，请谨慎操作。</p>' +
+        '<p class="cell-sub" style="margin-bottom:12px">「恢复默认数据」会把本校内容（路径 / 真题 / 帖子 / 公告 / 分类）重置为演示数据，用户账号不受影响。</p>' +
         '<button class="btn btn-danger-ghost" data-act="reset-data">恢复默认数据</button></div>';
+  }
+
+  /* ================= 视图：学校管理（仅超管） ================= */
+  function viewSchools() {
+    var rows = state.schools.map(function (s) {
+      var enabled = s.status === 'enabled';
+      return '<tr' + (enabled ? '' : ' class="row-muted"') + '>' +
+        '<td class="cell-title">' + esc(s.name) + '</td>' +
+        '<td class="cell-sub">' + esc(s.code) + '</td>' +
+        '<td class="cell-sub">' + esc(s.email_domain || '不限') + '</td>' +
+        '<td>' + (enabled ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-red">已停用</span>') + '</td>' +
+        '<td><div class="ops">' +
+          '<button class="btn btn-sm btn-primary" data-act="school-appoint" data-id="' + s.id + '">任命校管</button>' +
+          '<button class="btn btn-sm ' + (enabled ? 'btn-warn' : 'btn-ok') + '" data-act="school-toggle" data-id="' + s.id + '">' +
+            (enabled ? '停用' : '启用') + '</button>' +
+        '</div></td></tr>';
+    }).join('');
+
+    return pageHead('学校管理（平台超管）', '建校 / 停用学校、任命校管并发放动态口令绑定码') +
+      '<div class="card"><div class="toolbar">' +
+        '<button class="btn btn-primary" data-act="school-new">＋ 新建学校</button>' +
+      '</div><div class="table-wrap"><table class="data"><thead><tr>' +
+        '<th>学校名称</th><th style="width:100px">短码</th><th style="width:180px">注册邮箱后缀</th>' +
+        '<th style="width:80px">状态</th><th style="width:220px">操作</th>' +
+      '</tr></thead><tbody>' + (rows || emptyRow(5)) + '</tbody></table></div>' +
+      '<p class="hint" style="margin-top:10px">停用学校后：该校内容立即不可访问、全部在线会话失效、账号暂停登录；重新启用即恢复。</p></div>' +
+
+      '<div class="card"><div class="card-title">🔑 重置校管动态口令</div>' +
+        '<p class="cell-sub" style="margin-bottom:12px">校管丢失「腾讯身份验证器」绑定时，在此重新生成绑定码（旧码立即失效、在线会话被踢）。</p>' +
+        '<div class="toolbar">' +
+          '<select id="totpUserSel" style="min-width:220px">' +
+            state.schools.reduce(function (acc, s) {
+              return acc.concat(s.admins || []);
+            }, []).map(function (a) {
+              return '<option value="' + esc(a.id) + '">' + esc(a.nickname) + '（' + esc(a.email) + '）</option>';
+            }).join('') +
+          '</select>' +
+          '<button class="btn btn-danger-ghost" data-act="totp-reset">重置所选校管令牌</button>' +
+        '</div></div>';
   }
 
   /* ================= 小组件 ================= */
@@ -580,7 +672,7 @@
 
   /* ================= 回帖管理弹层（社区视图） ================= */
   function openReplies(postId) {
-    var p = DB.find('posts', postId);
+    var p = findIn('posts', postId);
     if (!p) return;
     var items = (p.replies || []).map(function (r) {
       return '<div class="reply-item">' +
@@ -601,30 +693,36 @@
 
   /* ================= 路由与渲染 ================= */
   var VIEWS = {
-    home: viewHome, quick: viewQuick, paths: viewPaths,
-    exams: viewExams, posts: viewPosts, users: viewUsers, settings: viewSettings
+    home: viewHome, approvals: viewApprovals, quick: viewQuick, paths: viewPaths,
+    exams: viewExams, posts: viewPosts, users: viewUsers, settings: viewSettings,
+    schools: viewSchools
   };
 
   function render() {
+    var isSuper = ME && ME.role === 'super';
     state.view = (location.hash || '').replace('#/', '') || 'home';
-    if (!VIEWS[state.view]) state.view = 'home';
+    if (isSuper) state.view = 'schools';                    /* 超管只进学校管理 */
+    else if (state.view === 'schools' || !VIEWS[state.view]) state.view = 'home';
 
-    var db = DB.get();
-    var counts = {
-      exams: db.exams.filter(function (e) { return e.status === 'pending'; }).length,
-      posts: db.posts.filter(function (p) { return p.status === 'pending'; }).length
-    };
+    var s = state.stats || {};
+    var counts = { exams: s.examsPending || 0, posts: s.postsPending || 0,
+                   approvals: state.pending.length };
 
     sideNav.querySelectorAll('a').forEach(function (a) {
       var v = a.getAttribute('data-view');
+      var li = a.parentNode;
+      /* 按角色显隐：超管只留学校管理；校管不见学校管理 */
+      if (v === 'schools') li.style.display = isSuper ? '' : 'none';
+      if (isSuper && v !== 'schools') li.style.display = 'none';
+      if (!isSuper && li.style.display === 'none' && v !== 'schools') li.style.display = '';
       if (v === state.view) a.classList.add('active'); else a.classList.remove('active');
       var old = a.querySelector('.side-badge');
       if (old) old.remove();
       if (counts[v]) {
-        var s = document.createElement('span');
-        s.className = 'side-badge';
-        s.textContent = counts[v];
-        a.appendChild(s);
+        var b = document.createElement('span');
+        b.className = 'side-badge';
+        b.textContent = counts[v];
+        a.appendChild(b);
       }
     });
 
@@ -655,94 +753,101 @@
 
     var A = {
 
+      /* 注册审批 */
+      'approve-pass': function () {
+        api.admin.approveUser(id).then(function (res) { handle(res, '已通过，该用户可登录'); });
+      },
+      'approve-reject': function () {
+        confirmBox('驳回注册', '驳回将删除该注册记录，同邮箱可重新注册。', '驳回').then(function (ok) {
+          if (!ok) return;
+          api.admin.rejectUser(id).then(function (res) { handle(res, '已驳回'); });
+        });
+      },
+
       /* 快捷入口 */
       'quick-new': function () { quickForm(null); },
-      'quick-edit': function () { quickForm(DB.find('quick', id)); },
-      'quick-del': function () { var q = DB.find('quick', id); removeItem('quick', id, q ? q.name : ''); },
+      'quick-edit': function () { quickForm(findIn('quick', id)); },
+      'quick-del': function () { var q = findIn('quick', id); removeItem('quick', id, q ? q.name : ''); },
 
       /* 企微路径 */
       'path-new': function () { pathForm(null); },
-      'path-edit': function () { pathForm(DB.find('paths', id)); },
+      'path-edit': function () { pathForm(findIn('paths', id)); },
       'path-toggle': function () {
-        var p = DB.find('paths', id);
+        var p = findIn('paths', id);
         var next = p.status === 'online' ? 'offline' : 'online';
-        DB.update('paths', id, { status: next, updated: DB.today() });
-        toast(next === 'online' ? '已上架' : '已下架', 'ok');
-        render();
+        api.admin.savePath({ id: id, status: next })
+          .then(function (res) { handle(res, next === 'online' ? '已上架' : '已下架'); });
       },
-      'path-del': function () { var p = DB.find('paths', id); removeItem('paths', id, p ? p.name : ''); },
+      'path-del': function () { var p = findIn('paths', id); removeItem('paths', id, p ? p.name : ''); },
 
       /* 真题 */
       'exam-new': function () { examForm(null); },
-      'exam-edit': function () { examForm(DB.find('exams', id)); },
+      'exam-edit': function () { examForm(findIn('exams', id)); },
       'exam-approve': function () {
-        DB.update('exams', id, { status: 'approved', visible: true });
-        toast('审核通过，已展示到前台', 'ok');
-        render();
+        api.admin.reviewExam(id, true).then(function (res) { handle(res, '审核通过，已展示到前台'); });
       },
       'exam-reject': function () {
-        DB.update('exams', id, { status: 'rejected', visible: false });
-        toast('已驳回该资源', 'ok');
-        render();
+        api.admin.reviewExam(id, false).then(function (res) { handle(res, '已驳回该资源'); });
       },
       'exam-recheck': function () {
-        DB.update('exams', id, { status: 'pending', visible: false });
-        toast('已退回待审核状态', 'ok');
-        render();
+        api.admin.recheckExam(id).then(function (res) { handle(res, '已退回待审核状态'); });
       },
-      'exam-del': function () { var x = DB.find('exams', id); removeItem('exams', id, x ? x.course : ''); },
+      'exam-del': function () { var x = findIn('exams', id); removeItem('exams', id, x ? x.course : ''); },
 
       /* 社区 */
       'post-approve': function () {
-        DB.update('posts', id, { status: 'approved' });
-        toast('帖子已发布', 'ok'); render();
+        api.admin.reviewPost(id, true).then(function (res) { handle(res, '帖子已发布'); });
       },
       'post-ban': function () {
-        var p = DB.find('posts', id);
+        var p = findIn('posts', id);
         confirmBox('封禁帖子', '封禁后该帖子不会出现在前台：' + (p ? p.title : ''), '确认封禁').then(function (ok) {
           if (!ok) return;
-          DB.update('posts', id, { status: 'banned' });
-          toast('已封禁帖子', 'ok'); render();
+          api.admin.moderatePost(id, 'ban').then(function (res) { handle(res, '已封禁帖子'); });
         });
       },
       'post-restore': function () {
-        DB.update('posts', id, { status: 'approved' });
-        toast('已恢复发布', 'ok'); render();
+        api.admin.moderatePost(id, 'restore').then(function (res) { handle(res, '已恢复发布'); });
       },
       'post-del': function () {
-        var p = DB.find('posts', id);
+        var p = findIn('posts', id);
         confirmBox('删除帖子', '确定删除「' + (p ? p.title : '') + '」吗？', '删除').then(function (ok) {
           if (!ok) return;
-          DB.remove('posts', id); toast('已删除', 'ok'); render();
+          api.admin.moderatePost(id, 'delete').then(function (res) { handle(res, '已删除'); });
         });
       },
 
       /* 回帖管理 */
       'post-replies': function () { openReplies(id); },
       'reply-del': function () {
-        var p = DB.find('posts', id);
         var rid = el.getAttribute('data-rid');
-        if (!p || !rid) return;
-        p.replies = (p.replies || []).filter(function (r) { return r.id !== rid; });
-        DB.save();
-        toast('已删除回帖', 'ok');
-        openReplies(p.id);   /* 刷新弹层列表 */
+        if (!rid) return;
+        confirmBox('删除回帖', '确定删除这条回帖吗？', '删除').then(function (ok) {
+          if (!ok) return;
+          api.admin.deleteReply(id, rid).then(function (res) {
+            if (res.ok) {
+              toast('已删除回帖', 'ok');
+              refresh().then(function () { openReplies(id); });
+            } else toast(res.message, 'err');
+          });
+        });
       },
 
       /* 用户 */
       'user-new': function () { userForm(null); },
-      'user-edit': function () { userForm(DB.find('users', id)); },
-      'user-mute': function () { DB.update('users', id, { status: '禁言' }); toast('已禁言', 'ok'); render(); },
+      'user-edit': function () { userForm(findIn('users', id)); },
+      'user-mute': function () {
+        api.admin.setUserStatus(id, '禁言').then(function (res) { handle(res, '已禁言'); });
+      },
       'user-ban': function () {
-        var u = DB.find('users', id);
-        confirmBox('封禁用户', '封禁后「' + (u ? u.name : '') + '」将无法登录与发帖。', '确认封禁').then(function (ok) {
+        var u = findIn('users', id);
+        confirmBox('封禁用户', '封禁后「' + (u ? u.name : '') + '」将立即被踢下线且无法登录。', '确认封禁').then(function (ok) {
           if (!ok) return;
-          DB.update('users', id, { status: '封禁' });
-          toast('已封禁用户', 'ok'); render();
+          api.admin.setUserStatus(id, '封禁').then(function (res) { handle(res, '已封禁用户'); });
         });
       },
-      'user-restore': function () { DB.update('users', id, { status: '正常' }); toast('已恢复正常', 'ok'); render(); },
-      'user-del': function () { var u = DB.find('users', id); removeItem('users', id, u ? u.name : ''); },
+      'user-restore': function () {
+        api.admin.setUserStatus(id, '正常').then(function (res) { handle(res, '已恢复正常'); });
+      },
 
       /* 公告 */
       'announce-new': function () {
@@ -751,28 +856,28 @@
           fields: [{ key: 'text', label: '公告内容', required: true, placeholder: '如：期末考试安排已发布' }],
           onSubmit: function (d) {
             if (!d.text) { toast('请填写公告内容', 'err'); return false; }
-            var arr = DB.list('announce'); arr.push(d.text); DB.save();
-            toast('已新增公告', 'ok'); render();
+            var arr = DB.announce.slice(); arr.push(d.text);
+            api.admin.saveAnnouncements(arr).then(function (res) { handle(res, '已新增公告'); });
           }
         });
       },
       'announce-edit': function () {
         var i = Number(el.getAttribute('data-index'));
-        var arr = DB.list('announce');
         formModal({
           title: '编辑公告',
-          values: { text: arr[i] },
+          values: { text: DB.announce[i] },
           fields: [{ key: 'text', label: '公告内容', required: true }],
           onSubmit: function (d) {
             if (!d.text) { toast('请填写公告内容', 'err'); return false; }
-            arr[i] = d.text; DB.save(); toast('已保存', 'ok'); render();
+            var arr = DB.announce.slice(); arr[i] = d.text;
+            api.admin.saveAnnouncements(arr).then(function (res) { handle(res, '已保存'); });
           }
         });
       },
       'announce-del': function () {
         var i = Number(el.getAttribute('data-index'));
-        var arr = DB.list('announce');
-        arr.splice(i, 1); DB.save(); toast('已删除公告', 'ok'); render();
+        var arr = DB.announce.slice(); arr.splice(i, 1);
+        api.admin.saveAnnouncements(arr).then(function (res) { handle(res, '已删除公告'); });
       },
 
       /* 分类 */
@@ -782,9 +887,9 @@
           fields: [{ key: 'name', label: '分类名称', required: true, placeholder: '如：操作系统' }],
           onSubmit: function (d) {
             if (!d.name) { toast('请填写分类名称', 'err'); return false; }
-            var arr = DB.list('categories');
-            if (arr.indexOf(d.name) > -1) { toast('该分类已存在', 'err'); return false; }
-            arr.push(d.name); DB.save(); toast('已新增分类', 'ok'); render();
+            if (DB.categories.indexOf(d.name) > -1) { toast('该分类已存在', 'err'); return false; }
+            api.admin.saveCategories(DB.categories.concat([d.name]))
+              .then(function (res) { handle(res, '已新增分类'); });
           }
         });
       },
@@ -792,19 +897,77 @@
         var name = el.getAttribute('data-name');
         confirmBox('删除分类', '删除后该分类下的真题将被标记为「未分类」。', '删除').then(function (ok) {
           if (!ok) return;
-          var arr = DB.list('categories');
-          var i = arr.indexOf(name);
-          if (i > -1) arr.splice(i, 1);
-          DB.list('exams').forEach(function (x) { if (x.category === name) x.category = '未分类'; });
-          DB.save(); toast('已删除分类', 'ok'); render();
+          api.admin.saveCategories(DB.categories.filter(function (c) { return c !== name; }))
+            .then(function (res) { handle(res, '已删除分类'); });
         });
       },
 
       /* 数据 */
       'reset-data': function () {
-        confirmBox('恢复默认数据', '将清空所有后台改动（路径 / 真题 / 帖子 / 用户），恢复为初始演示数据。', '确认恢复').then(function (ok) {
+        confirmBox('恢复默认数据', '本校内容（路径 / 真题 / 帖子 / 公告 / 分类）将重置为演示数据，用户账号不受影响。', '确认恢复').then(function (ok) {
           if (!ok) return;
-          DB.reset(); toast('已恢复默认数据', 'ok'); render();
+          api.admin.reset().then(function (res) { handle(res, '已恢复默认数据'); });
+        });
+      },
+
+      /* 学校管理（超管） */
+      'school-new': function () {
+        formModal({
+          title: '新建学校',
+          fields: [
+            { key: 'name', label: '学校名称', required: true, placeholder: '如：某某大学' },
+            { key: 'code', label: '短码（选校标识）', required: true, placeholder: '如：xxx（字母数字）' },
+            { key: 'email_domain', label: '注册邮箱后缀（可选）', placeholder: '如：xxx.edu.cn，留空则不校验' }
+          ],
+          onSubmit: function (d) {
+            if (!d.name || !d.code) { toast('名称与短码必填', 'err'); return false; }
+            api.admin.createSchool(d).then(function (res) { handle(res, '已建校'); });
+          }
+        });
+      },
+      'school-toggle': function () {
+        var s = null;
+        state.schools.forEach(function (x) { if (String(x.id) === String(id)) s = x; });
+        if (!s) return;
+        var disabling = s.status === 'enabled';
+        confirmBox(disabling ? '停用学校' : '启用学校',
+          disabling ? '停用后「' + s.name + '」内容不可访问、全体在线会话失效、账号暂停登录。'
+                    : '重新启用「' + s.name + '」，内容与账号恢复可用。',
+          disabling ? '确认停用' : '确认启用').then(function (ok) {
+          if (!ok) return;
+          api.admin.setSchoolStatus(id, disabling ? 'disabled' : 'enabled')
+            .then(function (res) { handle(res, disabling ? '已停用' : '已启用'); });
+        });
+      },
+      'school-appoint': function () {
+        formModal({
+          title: '任命校管',
+          fields: [
+            { key: 'nickname', label: '姓名', required: true, placeholder: '如：张老师' },
+            { key: 'email', label: '登录邮箱', required: true, placeholder: '如：admin@xxx.edu.cn' },
+            { key: 'password', label: '初始密码', required: true, placeholder: '至少 8 位' }
+          ],
+          onSubmit: function (d) {
+            if (!d.nickname || !d.email || !d.password) { toast('请填完整', 'err'); return false; }
+            api.admin.appointAdmin(id, d).then(function (res) {
+              if (res.ok) {
+                closeModal();
+                refresh();
+                showTotpProvision('任命校管 · ' + d.nickname, res.data);
+              } else { toast(res.message, 'err'); return false; }
+            });
+          }
+        });
+      },
+      'totp-reset': function () {
+        var sel = document.getElementById('totpUserSel');
+        if (!sel || !sel.value) { toast('请先选择校管', 'err'); return; }
+        confirmBox('重置动态口令', '旧绑定码将立即失效，该管理员会被踢下线。', '重置').then(function (ok) {
+          if (!ok) return;
+          api.admin.resetTotp(sel.value).then(function (res) {
+            if (res.ok) { refresh(); showTotpProvision('重置动态口令', res.data); }
+            else toast(res.message, 'err');
+          });
         });
       }
     };
@@ -825,10 +988,28 @@
     if (key === 'filter-postBoard') { state.filter.postBoard = el.value; render(); return; }
     if (key === 'filter-postStatus') { state.filter.postStatus = el.value; render(); return; }
 
-    if (key === 'quick-enabled') { DB.update('quick', id, { enabled: el.checked }); toast(el.checked ? '已启用' : '已停用', 'ok'); render(); return; }
-    if (key === 'exam-cat') { DB.update('exams', id, { category: el.value }); toast('分类已更新', 'ok'); return; }
-    if (key === 'exam-visible') { DB.update('exams', id, { visible: el.checked }); toast(el.checked ? '已设为前台展示' : '已取消展示', 'ok'); render(); return; }
-    if (key === 'user-role') { DB.update('users', id, { role: el.value }); toast('角色已更新', 'ok'); render(); return; }
+    if (key === 'quick-enabled') {
+      var q = findIn('quick', id);
+      api.admin.saveQuick({ id: id, name: q.name, route: q.route, icon: q.icon,
+        order: q.order, enabled: el.checked })
+        .then(function (res) { handle(res, el.checked ? '已启用' : '已停用'); });
+      return;
+    }
+    if (key === 'exam-cat') {
+      api.admin.updateExam(id, { category: el.value }).then(function (res) { handle(res, '分类已更新'); });
+      return;
+    }
+    if (key === 'exam-visible') {
+      api.admin.toggleExamVisible(id, el.checked).then(function (res) { handle(res, el.checked ? '已设为前台展示' : '已取消展示'); });
+      return;
+    }
+    if (key === 'user-role') {
+      api.admin.setUserRole(id, el.value).then(function (res) {
+        if (res.ok) { toast('角色已更新', 'ok'); refresh(); }
+        else { toast(res.message + '（仅平台超管可调整）', 'err'); refresh(); }
+      });
+      return;
+    }
   });
 
   /* 搜索输入：防抖重新渲染，并保持输入框焦点 */
@@ -851,21 +1032,21 @@
     }, 400);
   });
 
-  /* ================= 启动：管理员闸门 ================= */
-  api.auth.me().then(function (res) {
-    var u = res.ok ? res.data : null;
-    if (u && u.role === 'admin') {
+  /* ================= 启动：管理员闸门 + 快照加载 ================= */
+  api.admin.guard().then(function (res) {
+    ME = res.ok ? res.data : null;
+    if (ME && (ME.role === 'admin' || ME.role === 'super')) {
       var top = document.getElementById('topUser');
-      if (top) top.textContent = '👤 管理员 · ' + u.nickname;
-      render();
-      return;
+      if (top) top.textContent = '👤 ' + (ME.role === 'super' ? '平台超管' : '管理员') +
+        ' · ' + ME.nickname + (ME.school ? '（' + ME.school.name + '）' : '');
+      return refresh();
     }
     /* 非管理员：全页拦截 */
     viewEl.innerHTML =
       '<div class="admin-gate" id="adminGate">' +
         '<div class="admin-gate-card">' +
           '<h2>🔒 需要管理员权限</h2>' +
-          '<p>请用管理员账号登录后再进入后台（演示账号：admin@campus.edu / admin12345）</p>' +
+          '<p>请用管理员账号登录后再进入后台（管理员登录需「腾讯身份验证器」动态口令）</p>' +
           '<a class="btn btn-primary" href="register.html?redirect=admin.html">去登录</a>' +
           '<a class="btn btn-ghost" href="index.html" style="margin-left:8px">返回前台</a>' +
         '</div>' +

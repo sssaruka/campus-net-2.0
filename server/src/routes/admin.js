@@ -19,8 +19,13 @@ import { postRow, pathRow, examRow } from '../dao/shape.js';
 
 export const adminRouter = Router();
 
-adminRouter.get('/guard', requireAdmin, (req, res) =>
-  res.json({ ok: true, data: pubUser(req.user) }));
+/* guard：校管与超管都能过（后台入口闸门） */
+adminRouter.get('/guard', (req, res, next) => {
+  if (!req.user) return res.status(401).json({ ok: false, message: '请先登录' });
+  if (req.user.role !== 'admin' && req.user.role !== 'super')
+    return res.status(403).json({ ok: false, message: '需要管理员权限' });
+  res.json({ ok: true, data: pubUser(req.user) });
+});
 
 adminRouter.post('/exams/:id/review', requireAdmin, async (req, res, next) => {
   try {
@@ -343,13 +348,17 @@ adminRouter.put('/categories', requireAdmin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/* 超管：全部学校列表（含停用） */
+/* 超管：全部学校列表（含停用）+ 各校管理员名单 */
 adminRouter.get('/schools', requireSuper, async (req, res, next) => {
   try {
     const [rows] = await query(
       `SELECT id, code, name, email_domain, status FROM schools ORDER BY id`);
+    const [admins] = await query(
+      `SELECT id, school_id, nickname, email FROM users WHERE role='admin' ORDER BY id`);
     res.json({ ok: true,
-      data: rows.map(s => ({ ...s, id: String(s.id), email_domain: s.email_domain || '' })) });
+      data: rows.map(s => ({ ...s, id: String(s.id), email_domain: s.email_domain || '',
+        admins: admins.filter(a => a.school_id === s.id).map(a => ({
+          id: String(a.id), nickname: a.nickname, email: a.email })) })) });
   } catch (e) { next(e); }
 });
 
