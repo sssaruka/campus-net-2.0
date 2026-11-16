@@ -1,5 +1,6 @@
 import express from 'express';
 import { errorHandler } from './middleware/errorHandler.js';
+import { withAuth, withSchool } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
 import { schoolsRouter } from './routes/schools.js';
 import { siteRouter } from './routes/site.js';
@@ -10,6 +11,8 @@ import { adminRouter } from './routes/admin.js';
 
 export const app = express();
 app.use(express.json({ limit: '64kb' }));
+app.use(withAuth);
+app.use(withSchool);
 
 app.get('/api/health', (req, res) =>
   res.json({ ok: true, data: { name: 'campus-net-api' } }));
