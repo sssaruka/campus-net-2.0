@@ -43,3 +43,17 @@ export async function createUser(u) {
     [u.school_id, u.nickname, u.email, u.password_hash, u.degree, u.year]);
   return r.insertId;
 }
+
+export const updateTotpStep = (id, marker) =>
+  query(`UPDATE users SET totp_last_step=? WHERE id=?`, [marker, id]);
+
+export const setTotpSecret = (id, cipher) =>
+  query(`UPDATE users SET totp_secret=?, totp_last_step=NULL WHERE id=?`, [cipher, id]);
+
+export const setRole = (id, role) =>
+  query(`UPDATE users SET role=? WHERE id=?`, [role, id]);
+
+export async function findById(id) {
+  const [rows] = await query(`SELECT * FROM users WHERE id=?`, [id]);
+  return rows[0] || null;
+}

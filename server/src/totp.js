@@ -57,9 +57,16 @@ export function issueMfaTicket(userId, ttlMs = 5 * 60 * 1000) {
   return t;
 }
 
+export function peekMfaTicket(t) {
+  const item = tickets.get(t);
+  if (!item || Date.now() > item.expires) return null;
+  return item.userId;
+}
+
+/* 仅在验证成功后调用：一次性消费（错码不销毁，仍受登录限流保护） */
 export function consumeMfaTicket(t) {
   const item = tickets.get(t);
   if (!item) return null;
-  tickets.delete(t);                       /* 一次性 */
+  tickets.delete(t);
   return Date.now() <= item.expires ? item.userId : null;
 }
