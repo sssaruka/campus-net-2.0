@@ -189,3 +189,50 @@ adminRouter.put('/users/:id', requireAdmin, async (req, res, next) => {
     res.json({ ok: true, data: { id: String(target.id) } });
   } catch (e) { next(e); }
 });
+
+/* ================= 用户状态与注册审批 ================= */
+
+const CN2DB = { '待审核': 'pending', '正常': 'normal', '禁言': 'muted', '封禁': 'banned' };
+
+adminRouter.put('/users/:id/status', requireAdmin, async (req, res, next) => {
+  try {
+    if (Number(req.params.id) === req.user.id)
+      return res.status(403).json({ ok: false, message: '不能修改自己的状态' });
+    const db = CN2DB[req.body.status];
+    if (!db) return res.status(400).json({ ok: false, message: '非法状态' });
+    const target = await usersDao.findByIdForSchool(req.user.school_id, Number(req.params.id));
+    if (!target) return res.status(404).json({ ok: false, message: '用户不存在' });
+    await usersDao.setStatus(target.id, db);
+    if (db === 'banned') await removeSessionsByUser(target.id);   /* 即时踢线 */
+    res.json({ ok: true, data: { id: String(target.id), status: req.body.status } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.get('/users', requireAdmin, async (req, res, next) => {
+  try {
+    const dbStatus = CN2DB[req.query.status] || null;
+    res.json({ ok: true,
+      data: await usersDao.listSchoolUsers(req.user.school_id, dbStatus) });
+  } catch (e) { next(e); }
+});
+
+adminRouter.post('/users/:id/approve', requireAdmin, async (req, res, next) => {
+  try {
+    const t = await usersDao.findByIdForSchool(req.user.school_id, Number(req.params.id));
+    if (!t || t.status !== 'pending')
+      return res.status(404).json({ ok: false, message: '待审核用户不存在' });
+    await usersDao.setStatus(t.id, 'normal');
+    res.json({ ok: true, data: { id: String(t.id) } });
+  } catch (e) { next(e); }
+});
+
+/* 驳回 = 物理删除 pending 记录（同邮箱可重注） */
+adminRouter.delete('/users/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const t = await usersDao.findByIdForSchool(req.user.school_id, Number(req.params.id));
+    if (!t || t.status !== 'pending')
+      return res.status(403).json({ ok: false, message: '只能驳回待审核的注册' });
+    await usersDao.deleteById(t.id);
+    res.json({ ok: true, data: { id: String(t.id) } });
+  } catch (e) { next(e); }
+});

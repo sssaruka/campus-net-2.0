@@ -84,6 +84,11 @@ export async function findByIdForSchool(schoolId, id) {
   return rows[0] || null;
 }
 
+export const setStatus = (id, dbStatus) =>
+  query(`UPDATE users SET status=? WHERE id=?`, [dbStatus, id]);
+
+export const deleteById = async id => query(`DELETE FROM users WHERE id=?`, [id]);
+
 /* 后台用户列表：uploads/posts 计数与 join 日期由 SQL 派生 */
 export async function listSchoolUsers(schoolId, dbStatus = null) {
   const [rows] = await query(
