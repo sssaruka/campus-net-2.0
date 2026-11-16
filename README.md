@@ -1,46 +1,76 @@
 # campus-net-2.0
 
-校内网 2.0 · 网页版（纯静态部署 + 统一假后端，无需服务器）
+校内网 2.0 · 网页版（多校 SaaS：nginx + Express + MySQL 8 真后端）
 
 ## 架构
 
-所有页面通过 `js/api.js`（假后端）读写数据：接口全部返回 Promise，内部用 localStorage
-模拟数据库（`campus_net_2_db_v2`）与会话（`campus_net_2_session`）。日后接真后端时，
-只需把 `api.js` 内部实现换成 `fetch('/api/...')`，页面代码零改动。
+```
+浏览器 ─ nginx :80（唯一公网入口）
+         ├─ /          → 静态站（html/css/原生 js，无框架无构建）
+         ├─ /uploads/  → 已审核真题图片（按校分目录）
+         └─ /api/      → Express（127.0.0.1:3000，pm2 守护）
+                          └─ mysql2 → MySQL 8（127.0.0.1:3306）
+```
 
-| 文件 | 作用 |
+三大特性：**多校数据隔离**（选校 Cookie + dao 层强制 school_id）、**管理员 TOTP 双因素登录**（「腾讯身份验证器」小程序）、**注册审核制**（pending 不能登录，校管通过/驳回）。
+
+| 目录 | 作用 |
 | --- | --- |
-| `index.html` + `js/app.js` | 首页：公告 / 快捷入口 / 三大板块预览（一次 `api.site.home()` 拿全） |
-| `paths.html` + `js/paths.js` | 企微导航列表页：分类浏览 + 关键词搜索 |
-| `exams.html` + `js/exams.js` | 真题资源库：分类搜索 + 上传（图片实存 ≤1MB / 大文件仅登记）+ 登录下载 |
-| `community.html` + `js/community.js` | 社区列表：登录发帖（先审后现）+ 实时搜索 + 版块筛选 |
-| `post.html` + `js/post.js` | 帖子详情 + 回帖（即时可见） |
-| `register.html` + `js/register.js` | 全站登录 / 注册（登录后回跳来源页） |
-| `admin.html` + `js/admin.js` | 管理后台：审核队列 / 内容与用户管理 / 存储用量（需管理员） |
-| `js/api.js` | ★ 统一假后端：数据 + 会话 + 全部异步接口 |
-| `js/auth.js` | 全站会话助手：登录态导航栏 / 登录跳转 |
+| `*.html + js/` | 前端 7 页；`js/api.js` 是唯一数据门面（fetch），页面不碰后端细节 |
+| `server/` | Express 后端：`src/routes`（业务+权限）→ `src/dao`（纯 SQL）；`scripts/seed.js` 播种；`test/` 70 个接口测试 |
+| `deploy/` | nginx 站点配置 + pm2 配置（部署手册见 `docs/deploy.md`） |
+| `docs/` | 需求文档 / 架构设计 / 实施计划 / 部署手册 |
 
-## 演示账号
+## 演示账号（种子）
 
-| 角色 | 邮箱 | 密码 | 说明 |
-| --- | --- | --- | --- |
-| 管理员 | admin@campus.edu | admin12345 | 进后台审核内容 |
-| 学生 | wang@demo.edu | 12345678 | 正常账号 |
-| 学生（禁言） | zhao@demo.edu | 12345678 | 不能发帖/回帖 |
-| 学生（封禁） | bad@demo.edu | 12345678 | 无法登录 |
+| 学校 | 角色 | 邮箱 | 密码 | 说明 |
+| --- | --- | --- | --- | --- |
+| 平台 | 超管 | super@platform.edu.cn | super123456 | 建校/任命校管/重置令牌 |
+| 示范大学 | 校管 | admin@campus.edu | admin12345 | 本校后台（两段式登录） |
+| 示范大学 | 学生 | li@campus.edu | 12345678 | 正常账号 |
+| 演示学院 | 校管 | demo-admin@demo.edu | admin12345 | 本校后台（两段式登录） |
+| 演示学院 | 学生 | wang@demo.edu | 12345678 | 正常账号 |
+| 演示学院 | 禁言 | zhao@demo.edu | 12345678 | 不能发帖/回帖 |
+| 演示学院 | 封禁 | bad@demo.edu | 12345678 | 无法登录 |
+| 演示学院 | 待审核 | pending@demo.edu | 12345678 | 演示注册审批流 |
+
+管理员登录第二步需「腾讯身份验证器」动态口令；绑定密钥在 `npm run seed` 时打印（仅一次）。
 
 ## 核心流程
 
-游客可浏览全部内容；登录后可上传真题、下载、发帖、回帖。
-发帖与上传进入「待审核」，管理员在后台通过后前台可见；回帖即时可见。
+游客选校后浏览；注册提交 → 校管审批 → 登录；发帖/上传先审后现；回帖即时可见；
+封禁/学校停用即时踢线；跨校数据互不可见（列表/详情/下载/后台/文件目录全链路）。
 
-## 本地运行
+## 本地开发
 
-双击 `index.html` 直接打开，或运行 `启动服务器.bat`。
-数据存于浏览器 localStorage（约 5MB 上限），清缓存后恢复演示种子数据。
+```bash
+# 1) 准备 MySQL 8（本机安装或 Docker）
+docker run -d --name campus-mysql -p 127.0.0.1:3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=rootcampus -e MYSQL_USER=campus_app \
+  -e MYSQL_PASSWORD=campus_dev_2026 -e MYSQL_DATABASE=campus_net \
+  mysql:8 --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+docker exec campus-mysql mysql -uroot -prootcampus -e \
+  "CREATE DATABASE campus_net_test CHARACTER SET utf8mb4; \
+   GRANT ALL ON campus_net_test.* TO 'campus_app'@'%';"
+
+# 2) 后端
+cd server && npm install
+cp .env.example .env           # 按需改密钥；.env.test 指向测试库
+npm run seed                   # 播种 + 打印管理员 TOTP 绑定密钥
+npm start                      # 127.0.0.1:3000
+
+# 3) 前端静态 + 转发（开发用）
+#    仓库根起一个静态服务器（如 npx serve . 或 python -m http.server），
+#    再把 /api 转到 3000（或直接改用 deploy/nginx-campus.conf）
+```
 
 ## 测试
 
+```bash
+cd server && npm test                      # 70 个接口测试（连 campus_net_test 库）
+node .workbuddy/smoke-test-dynamic.js      # 前端冒烟 45 项（JSDOM + fetch stub）
 ```
-node .workbuddy/smoke-test-dynamic.js
-```
+
+## 部署
+
+见 `docs/deploy.md`（Ubuntu 从零到上线，含 HTTPS 与每日备份）。
