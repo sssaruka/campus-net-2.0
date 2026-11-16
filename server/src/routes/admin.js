@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
+import { query } from '../db.js';
 import { requireAdmin, requireSuper } from '../middleware/auth.js';
+import { generateTotpSecret, encryptSecret, otpauthUrl } from '../totp.js';
 import { pubUser, stats } from '../dao/users.js';
 import * as usersDao from '../dao/users.js';
 import { removeSessionsByUser } from '../dao/sessions.js';
@@ -234,5 +237,82 @@ adminRouter.delete('/users/:id', requireAdmin, async (req, res, next) => {
       return res.status(403).json({ ok: false, message: '只能驳回待审核的注册' });
     await usersDao.deleteById(t.id);
     res.json({ ok: true, data: { id: String(t.id) } });
+  } catch (e) { next(e); }
+});
+
+/* ================= 超管：学校管理（跨校但只管学校与校管账号） ================= */
+
+adminRouter.post('/schools', requireSuper, async (req, res, next) => {
+  try {
+    const { code, name, email_domain } = req.body || {};
+    if (!code || !name)
+      return res.status(400).json({ ok: false, message: '参数不完整' });
+    const [r] = await query(
+      `INSERT INTO schools (code,name,email_domain) VALUES (?,?,?)`,
+      [code, name, email_domain || null]);
+    res.status(201).json({ ok: true, data: { id: String(r.insertId), code, name } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put('/schools/:id/status', requireSuper, async (req, res, next) => {
+  try {
+    const st = req.body.status === 'disabled' ? 'disabled' : 'enabled';
+    await query(`UPDATE schools SET status=? WHERE id=?`, [st, Number(req.params.id)]);
+    if (st === 'disabled')                    /* 停用即全校踢线 */
+      await query(`DELETE FROM sessions WHERE user_id IN
+        (SELECT id FROM (SELECT id FROM users WHERE school_id=?) t)`,
+        [Number(req.params.id)]);
+    res.json({ ok: true, data: { id: req.params.id, status: st } });
+  } catch (e) { next(e); }
+});
+
+/* 任命校管：初始密码 + 一次性 TOTP 绑定码 */
+adminRouter.post('/schools/:id/admins', requireSuper, async (req, res, next) => {
+  try {
+    const { email, nickname, password } = req.body || {};
+    if (!email || !nickname || !password)
+      return res.status(400).json({ ok: false, message: '参数不完整' });
+    if (await usersDao.emailExists(email))
+      return res.status(400).json({ ok: false, message: '该邮箱已被注册' });
+    const secret = generateTotpSecret();
+    const id = await usersDao.createUser({
+      school_id: Number(req.params.id), nickname, email: String(email).toLowerCase(),
+      password_hash: await bcrypt.hash(password, 10), degree: '', year: '' });
+    await usersDao.setRole(id, 'admin');
+    await usersDao.setStatus(id, 'normal');   /* 超管任命的校管免注册审核 */
+    await usersDao.setTotpSecret(id, encryptSecret(secret));
+    res.status(201).json({ ok: true, data: { user: { id: String(id), nickname, email },
+      totpSecret: secret, otpauthUrl: otpauthUrl(email, secret) } });
+  } catch (e) { next(e); }
+});
+
+/* 重置管理员令牌：旧码失效、在线会话踢线、返回新绑定码（一次性展示） */
+adminRouter.post('/users/:id/reset-totp', requireSuper, async (req, res, next) => {
+  try {
+    const t = await usersDao.findById(Number(req.params.id));
+    if (!t || t.role !== 'admin')
+      return res.status(404).json({ ok: false, message: '管理员不存在' });
+    const secret = generateTotpSecret();
+    await usersDao.setTotpSecret(t.id, encryptSecret(secret));
+    await removeSessionsByUser(t.id);
+    res.json({ ok: true, data: { id: String(t.id), totpSecret: secret,
+      otpauthUrl: otpauthUrl(t.email, secret) } });
+  } catch (e) { next(e); }
+});
+
+/* ================= 存储用量（本校 uploads 子目录 du） ================= */
+
+adminRouter.get('/storage', requireAdmin, async (req, res, next) => {
+  try {
+    let used = 0;
+    const walk = async d => {
+      for (const ent of await fs.readdir(d, { withFileTypes: true }).catch(() => [])) {
+        if (ent.isFile()) used += (await fs.stat(path.join(d, ent.name))).size;
+        else await walk(path.join(d, ent.name));
+      }
+    };
+    await walk(path.join(config.uploadsDir, 'exams', String(req.user.school_id)));
+    res.json({ ok: true, data: { used, total: config.uploadQuota,
+      percent: Math.min(100, Math.round(used / config.uploadQuota * 100)) } });
   } catch (e) { next(e); }
 });
