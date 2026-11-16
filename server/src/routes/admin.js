@@ -189,6 +189,9 @@ adminRouter.put('/users/:id', requireAdmin, async (req, res, next) => {
     if (req.body.role && req.body.role !== 'student')
       return res.status(403).json({ ok: false, message: '只有平台超管能任命管理员' });
     await usersDao.adminUpdate(target.id, req.body);
+    if (req.body.password)                          /* 选填：重置密码 */
+      await query(`UPDATE users SET password_hash=? WHERE id=?`,
+        [await bcrypt.hash(String(req.body.password), 10), target.id]);
     res.json({ ok: true, data: { id: String(target.id) } });
   } catch (e) { next(e); }
 });
@@ -290,6 +293,63 @@ adminRouter.post('/reset', requireAdmin, async (req, res, next) => {
     const { reseedSchoolContent } = await import('../../scripts/seed-lib.js');
     await reseedSchoolContent(req.user.school_id);
     res.json({ ok: true, data: true });
+  } catch (e) { next(e); }
+});
+
+/* 后台直录真题（无文件本体，meta 登记；可指定状态） */
+adminRouter.post('/exams', requireAdmin, async (req, res, next) => {
+  try {
+    const d = req.body || {};
+    if (!d.course || !d.title)
+      return res.status(400).json({ ok: false, message: '请填写资源标题与课程名称' });
+    const status = ['pending', 'approved', 'rejected'].includes(d.status) ? d.status : 'pending';
+    const [r] = await query(
+      `INSERT INTO exams (school_id,title,course,category,term,uploader_id,uploader,
+         downloads,likes,status,visible,file_kind,file_name,file_size,date)
+       VALUES (?,?,?,?,?,?,?,0,0,?,?,'meta',?,0,CURRENT_DATE)`,
+      [req.user.school_id, d.title, d.course, d.category || '未分类', d.term || '',
+       req.user.id, req.user.nickname, status, d.visible ? 1 : 0,
+       (d.title) + '.pdf']);
+    res.status(201).json({ ok: true, data: { id: String(r.insertId) } });
+  } catch (e) { next(e); }
+});
+
+/* 真题重新送审（已审 → pending 回队列） */
+adminRouter.post('/exams/:id/recheck', requireAdmin, async (req, res, next) => {
+  try {
+    const e = await examsDao.findExamOwned(req.user.school_id, Number(req.params.id));
+    if (!e) return res.status(404).json({ ok: false, message: '资源不存在' });
+    await examsDao.updateStatus(e.id, 'pending', 0);
+    res.json({ ok: true, data: { id: String(e.id) } });
+  } catch (err) { next(err); }
+});
+
+/* 分类字典整表替换；被删分类下的真题归为「未分类」 */
+adminRouter.put('/categories', requireAdmin, async (req, res, next) => {
+  try {
+    const sid = req.user.school_id;
+    const list = (Array.isArray(req.body.list) ? req.body.list : [])
+      .map(x => String(x).trim().slice(0, 50)).filter(Boolean);
+    await query(`DELETE FROM categories WHERE school_id=?`, [sid]);
+    for (const name of list)
+      await query(`INSERT INTO categories (school_id,name) VALUES (?,?)`, [sid, name]);
+    if (list.length)
+      await query(
+        `UPDATE exams SET category='未分类' WHERE school_id=? AND category NOT IN (?)`,
+        [sid, list]);
+    else
+      await query(`UPDATE exams SET category='未分类' WHERE school_id=?`, [sid]);
+    res.json({ ok: true, data: { list } });
+  } catch (e) { next(e); }
+});
+
+/* 超管：全部学校列表（含停用） */
+adminRouter.get('/schools', requireSuper, async (req, res, next) => {
+  try {
+    const [rows] = await query(
+      `SELECT id, code, name, email_domain, status FROM schools ORDER BY id`);
+    res.json({ ok: true,
+      data: rows.map(s => ({ ...s, id: String(s.id), email_domain: s.email_domain || '' })) });
   } catch (e) { next(e); }
 });
 

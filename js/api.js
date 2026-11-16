@@ -203,7 +203,12 @@
     },
     removeQuick: function (id) { return http('DELETE', '/admin/quick/' + id); },
     updateExam: function (id, d) { return http('PUT', '/admin/exams/' + id, d); },
+    createExam: function (d) { return http('POST', '/admin/exams', d); },
+    recheckExam: function (id) { return http('POST', '/admin/exams/' + id + '/recheck'); },
     removeExam: function (id) { return http('DELETE', '/admin/exams/' + id); },
+    saveCategories: function (list) {
+      return http('PUT', '/admin/categories', { list: list || [] });
+    },
     saveAnnouncements: function (list) {
       return http('PUT', '/admin/announcements', { list: list || [] });
     },
@@ -224,6 +229,7 @@
     rejectUser: function (id) { return http('DELETE', '/admin/users/' + id); },
 
     createSchool: function (d) { return http('POST', '/admin/schools', d); },
+    listSchools: function () { return http('GET', '/admin/schools'); },
     setSchoolStatus: function (id, status) {
       return http('PUT', '/admin/schools/' + id + '/status', { status: status });
     },
