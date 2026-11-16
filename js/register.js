@@ -25,6 +25,24 @@
   var userBanner = document.getElementById('userBanner');
   var pageTitle = document.getElementById('pageTitle');
 
+  /* ---------- 学校下拉（多校注册：html 零改动，动态注入） ---------- */
+  var schoolSel = document.createElement('select');
+  schoolSel.id = 'schoolCode';
+  schoolSel.className = 'form-input';                 /* 复用现有输入框样式（若类名不同则退化为默认样式 */
+  schoolSel.innerHTML = '<option value="">请选择学校</option>';
+  api.schools.list().then(function (res) {
+    if (res.ok && res.data) {
+      schoolSel.innerHTML = '<option value="">请选择学校</option>' + res.data.map(function (s) {
+        return '<option value="' + s.code + '">' + s.name + '</option>';
+      }).join('');
+    }
+  });
+  var regFirstField = form.querySelector('input, select');
+  regFirstField.parentNode.insertBefore(schoolSel, regFirstField);
+  schoolSel.addEventListener('change', function () {
+    if (schoolSel.value) schoolSel.classList.remove('error');
+  });
+
   /* ---------- 工具：显示 / 清除某个字段的红字红框 ---------- */
   function setError(id, msg) {
     var input = document.getElementById(id);
@@ -116,6 +134,7 @@
 
     /* 收集表单数据 */
     var data = {
+      schoolCode: schoolSel.value,
       nickname: document.getElementById('nickname').value.trim(),
       email: document.getElementById('email').value.trim(),
       password: document.getElementById('password').value,
@@ -127,6 +146,15 @@
 
     /* 先清掉上次的失败提示 */
     failBox.classList.remove('show');
+
+    /* 学校必选（多校注册的第一道校验） */
+    if (!data.schoolCode) {
+      schoolSel.classList.add('error');
+      schoolSel.focus();
+      failBox.textContent = '请选择学校';
+      failBox.classList.add('show');
+      return;
+    }
 
     /* 逐项校验，收集全部错误（不能只报第一个） */
     var result = validators(data);
@@ -153,16 +181,14 @@
       setBusy(submitBtn, false, '注 册');
 
       if (res.ok) {
-        /* 成功：api 已建立会话（campus_net_2_session），显示绿色提示后跳转 */
-        successBox.textContent = '🎉 注册成功！欢迎你，' + res.data.nickname +
-                                 '。正在进入网站…';
+        /* 注册即待审核：不建会话、不自动跳转，提示后切到登录选项卡 */
+        successBox.textContent = '✅ 已提交，等待管理员审核。审核通过后即可用邮箱登录。';
         successBox.classList.add('show');
-        showBanner(res.data.nickname);
-        /* 顺手把邮箱填进登录框，切过去就能登录 */
+        /* 顺手把邮箱填进登录框，切过去就能登录（审核通过后） */
         document.getElementById('loginEmail').value = res.data.email;
-        redirectTo();
+        switchTab('login');
       } else {
-        /* 失败：把假后台给的 message 显示出来 */
+        /* 失败：把后端给的 message 显示出来 */
         failBox.textContent = res.message;
         failBox.classList.add('show');
       }
@@ -203,6 +229,8 @@
       setBusy(loginSubmitBtn, false, '登 录');
 
       if (res.ok) {
+        /* 管理员两段式：账密通过后要求动态口令，暂不跳转 */
+        if (res.data && res.data.mfaRequired) { showMfaStep(res.data.ticket); return; }
         successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname + '。正在跳转…';
         successBox.classList.add('show');
         showBanner(res.data.nickname);
@@ -213,6 +241,55 @@
       }
     });
   });
+
+  /* ---------- 管理员动态口令第二步（腾讯身份验证器小程序） ----------
+     账密通过后后端返回一次性 ticket；此处注入 6 位口令输入框，
+     提交走 api.auth.loginMfa，通过后才有会话。 */
+  function showMfaStep(ticket) {
+    var old = document.getElementById('mfaBox');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'mfaBox';
+    box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid #bae6fd;' +
+      'border-radius:8px;background:#f0f9ff';
+    box.innerHTML =
+      '<label style="display:block;font-size:13px;color:#0369a1;margin-bottom:6px">' +
+      '🔑 管理员动态口令：打开微信「腾讯身份验证器」小程序，输入当前 6 位数字</label>' +
+      '<input id="mfaCode" inputmode="numeric" maxlength="6" placeholder="6 位动态口令" ' +
+      'style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;' +
+      'border-radius:6px;font-size:16px;letter-spacing:4px;text-align:center">' +
+      '<button type="button" id="mfaBtn" class="btn" style="margin-top:8px;width:100%">验证并登录</button>';
+    loginForm.parentNode.insertBefore(box, loginForm.nextSibling);
+    var input = box.querySelector('#mfaCode');
+    var btn = box.querySelector('#mfaBtn');
+    input.focus();
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') btn.click();
+    });
+    btn.onclick = function () {
+      var code = input.value.trim();
+      if (!/^\d{6}$/.test(code)) {
+        failBox.textContent = '请输入 6 位动态口令';
+        failBox.classList.add('show');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '验证中…';
+      api.auth.loginMfa(ticket, code).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = '验证并登录';
+        if (res.ok) {
+          successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname + '。正在跳转…';
+          successBox.classList.add('show');
+          showBanner(res.data.nickname);
+          redirectTo();
+        } else {
+          failBox.textContent = res.message;
+          failBox.classList.add('show');
+        }
+      });
+    };
+  }
 
   /* ---------- 页面加载：从 localStorage 恢复已登录用户 ---------- */
   function showBanner(nickname) {
