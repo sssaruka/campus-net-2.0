@@ -28,7 +28,6 @@
   /* ---------- 学校下拉（多校注册：html 零改动，动态注入） ---------- */
   var schoolSel = document.createElement('select');
   schoolSel.id = 'schoolCode';
-  schoolSel.className = 'form-input';                 /* 复用现有输入框样式（若类名不同则退化为默认样式 */
   schoolSel.innerHTML = '<option value="">请选择学校</option>';
   api.schools.list().then(function (res) {
     if (res.ok && res.data) {
@@ -39,8 +38,14 @@
   });
   var regFirstField = form.querySelector('input, select');
   regFirstField.parentNode.insertBefore(schoolSel, regFirstField);
+  var schoolErr = document.createElement('div');
+  schoolErr.className = 'form-error';
+  schoolErr.id = 'err-schoolCode';
+  schoolSel.parentNode.insertBefore(schoolErr, schoolSel.nextSibling);
   schoolSel.addEventListener('change', function () {
-    if (schoolSel.value) schoolSel.classList.remove('error');
+    schoolSel.classList.remove('error');
+    schoolErr.classList.remove('show');
+    schoolErr.textContent = '';
   });
 
   /* ---------- 工具：显示 / 清除某个字段的红字红框 ---------- */
@@ -147,17 +152,9 @@
     /* 先清掉上次的失败提示 */
     failBox.classList.remove('show');
 
-    /* 学校必选（多校注册的第一道校验） */
-    if (!data.schoolCode) {
-      schoolSel.classList.add('error');
-      schoolSel.focus();
-      failBox.textContent = '请选择学校';
-      failBox.classList.add('show');
-      return;
-    }
-
-    /* 逐项校验，收集全部错误（不能只报第一个） */
+    /* 逐项校验（含学校），收集全部错误（不能只报第一个） */
     var result = validators(data);
+    result.schoolCode = data.schoolCode ? '' : '请选择学校';
     var firstErrorId = null;
     Object.keys(result).forEach(function (id) {
       if (result[id]) {
