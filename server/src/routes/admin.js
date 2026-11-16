@@ -4,10 +4,15 @@ import fs from 'node:fs/promises';
 import { config } from '../config.js';
 import { requireAdmin, requireSuper } from '../middleware/auth.js';
 import { pubUser, stats } from '../dao/users.js';
+import * as usersDao from '../dao/users.js';
 import { removeSessionsByUser } from '../dao/sessions.js';
 import * as examsDao from '../dao/exams.js';
 import * as postsDao from '../dao/posts.js';
-import { postRow } from '../dao/shape.js';
+import * as pathsDao from '../dao/paths.js';
+import * as quickDao from '../dao/quickLinks.js';
+import * as annDao from '../dao/announcements.js';
+import * as catDao from '../dao/categories.js';
+import { postRow, pathRow, examRow } from '../dao/shape.js';
 
 export const adminRouter = Router();
 
@@ -73,4 +78,114 @@ adminRouter.put('/exams/:id/visibility', requireAdmin, async (req, res, next) =>
 adminRouter.get('/stats', requireAdmin, async (req, res, next) => {
   try { res.json({ ok: true, data: await stats(req.user.school_id) }); }
   catch (err) { next(err); }
+});
+
+/* ================= 内容 CRUD（本校作用域） ================= */
+
+adminRouter.get('/content', requireAdmin, async (req, res, next) => {
+  try {
+    const sid = req.user.school_id;
+    res.json({ ok: true, data: {
+      paths: (await pathsDao.listAll(sid)).map(pathRow),
+      quick: (await quickDao.listAll(sid)).map(q => ({ id: String(q.id), icon: q.icon,
+        name: q.name, route: q.route, order: q.order_num, enabled: !!q.enabled })),
+      exams: (await examsDao.listAll(sid)).map(examRow),
+      users: await usersDao.listSchoolUsers(sid),
+      announce: (await annDao.listAll(sid)).map(a => a.content),
+      categories: (await catDao.listAll(sid)).map(c => c.name)
+    } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.post('/paths', requireAdmin, async (req, res, next) => {
+  try {
+    const d = req.body || {};
+    if (!d.name || !d.route)
+      return res.status(400).json({ ok: false, message: '名称与路径不能为空' });
+    const id = await pathsDao.insert(req.user.school_id, d);
+    res.status(201).json({ ok: true, data: { id: String(id) } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put('/paths/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const old = (await pathsDao.listAll(req.user.school_id))
+      .find(p => p.id === Number(req.params.id));
+    if (!old) return res.status(404).json({ ok: false, message: '路径不存在' });
+    const d = { name: old.name, route: old.route, url: old.url,
+      category: old.category, status: old.status, ...req.body };
+    if (!d.name || !d.route)
+      return res.status(400).json({ ok: false, message: '名称与路径不能为空' });
+    await pathsDao.update(req.user.school_id, old.id, d);
+    res.json({ ok: true, data: { id: String(old.id) } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.delete('/paths/:id', requireAdmin, async (req, res, next) => {
+  try {
+    await pathsDao.remove(req.user.school_id, Number(req.params.id));
+    res.json({ ok: true, data: { id: req.params.id } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.post('/quick', requireAdmin, async (req, res, next) => {
+  try {
+    const d = req.body || {};
+    if (!d.name || !d.route)
+      return res.status(400).json({ ok: false, message: '名称与路径不能为空' });
+    const id = await quickDao.insert(req.user.school_id, d);
+    res.status(201).json({ ok: true, data: { id: String(id) } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put('/quick/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const old = (await quickDao.listAll(req.user.school_id))
+      .find(q => q.id === Number(req.params.id));
+    if (!old) return res.status(404).json({ ok: false, message: '入口不存在' });
+    const d = { icon: old.icon, name: old.name, route: old.route,
+      order: old.order_num, enabled: !!old.enabled, ...req.body };
+    if (!d.name || !d.route)
+      return res.status(400).json({ ok: false, message: '名称与路径不能为空' });
+    await quickDao.update(req.user.school_id, old.id, d);
+    res.json({ ok: true, data: { id: String(old.id) } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.delete('/quick/:id', requireAdmin, async (req, res, next) => {
+  try {
+    await quickDao.remove(req.user.school_id, Number(req.params.id));
+    res.json({ ok: true, data: { id: req.params.id } });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put('/exams/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const e = await examsDao.findExamOwned(req.user.school_id, Number(req.params.id));
+    if (!e) return res.status(404).json({ ok: false, message: '资源不存在' });
+    const { title, course, term, category } = req.body || {};
+    await examsDao.updateMeta(e.id, title || e.title, course || e.course,
+      term ?? e.term, category || e.category);
+    res.json({ ok: true, data: { id: String(e.id) } });
+  } catch (err) { next(err); }
+});
+
+adminRouter.put('/announcements', requireAdmin, async (req, res, next) => {
+  try {
+    await annDao.replace(req.user.school_id, Array.isArray(req.body.list) ? req.body.list : []);
+    res.json({ ok: true, data: true });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put('/users/:id', requireAdmin, async (req, res, next) => {
+  try {
+    if (Number(req.params.id) === req.user.id)
+      return res.status(403).json({ ok: false, message: '不能修改自己的账号' });
+    const target = await usersDao.findByIdForSchool(req.user.school_id, Number(req.params.id));
+    if (!target) return res.status(404).json({ ok: false, message: '用户不存在' });
+    if (req.body.role && req.body.role !== 'student')
+      return res.status(403).json({ ok: false, message: '只有平台超管能任命管理员' });
+    await usersDao.adminUpdate(target.id, req.body);
+    res.json({ ok: true, data: { id: String(target.id) } });
+  } catch (e) { next(e); }
 });

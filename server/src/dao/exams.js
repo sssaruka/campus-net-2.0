@@ -37,3 +37,13 @@ export const bumpDownloads = async id =>
 
 export const updateStatus = (id, status, visible) =>
   query(`UPDATE exams SET status=?, visible=? WHERE id=?`, [status, visible, id]);
+
+export async function listAll(schoolId) {
+  const [rows] = await query(
+    `SELECT * FROM exams WHERE school_id=? ORDER BY date DESC, id DESC`, [schoolId]);
+  return rows;
+}
+
+export const updateMeta = (id, title, course, term, category) =>
+  query(`UPDATE exams SET title=?, course=?, term=?, category=? WHERE id=?`,
+    [title, course, term, category, id]);

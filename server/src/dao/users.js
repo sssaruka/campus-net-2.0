@@ -77,3 +77,44 @@ export async function findById(id) {
   const [rows] = await query(`SELECT * FROM users WHERE id=?`, [id]);
   return rows[0] || null;
 }
+
+export async function findByIdForSchool(schoolId, id) {
+  const [rows] = await query(
+    `SELECT * FROM users WHERE school_id=? AND id=?`, [schoolId, id]);
+  return rows[0] || null;
+}
+
+/* 后台用户列表：uploads/posts 计数与 join 日期由 SQL 派生 */
+export async function listSchoolUsers(schoolId, dbStatus = null) {
+  const [rows] = await query(
+    `SELECT u.*,
+       (SELECT COUNT(*) FROM exams e WHERE e.uploader_id=u.id AND e.status='approved') AS uploads,
+       (SELECT COUNT(*) FROM posts p WHERE p.author_id=u.id) AS posts,
+       DATE_FORMAT(u.created_at, '%Y-%m-%d') AS join_date
+     FROM users u WHERE u.school_id=? AND (? IS NULL OR u.status=?)
+     ORDER BY u.id`, [schoolId, dbStatus, dbStatus]);
+  return rows.map(userRow);
+}
+
+export function userRow(u) {
+  return { id: String(u.id), name: u.name || u.nickname, nickname: u.nickname,
+    email: u.email, sid: u.sid || '', college: u.college || '',
+    degree: u.degree || '', year: u.year || '', role: u.role,
+    status: STATUS_CN[u.status], uploads: u.uploads || 0, posts: u.posts || 0,
+    join: u.join_date || (u.created_at || '').slice(0, 10) };
+}
+
+/* 校管改用户：白名单字段；password 明文入参在此哈希 */
+export async function adminUpdate(id, d) {
+  const fields = [], vals = [];
+  if (d.nickname != null) { fields.push('nickname=?'); vals.push(d.nickname); }
+  if (d.name != null) { fields.push('name=?'); vals.push(d.name); }
+  if (d.email != null) { fields.push('email=?'); vals.push(String(d.email).toLowerCase()); }
+  if (d.sid != null) { fields.push('sid=?'); vals.push(d.sid); }
+  if (d.college != null) { fields.push('college=?'); vals.push(d.college); }
+  if (d.degree != null) { fields.push('degree=?'); vals.push(d.degree); }
+  if (d.year != null) { fields.push('year=?'); vals.push(d.year); }
+  if (!fields.length) return;
+  vals.push(id);
+  await query(`UPDATE users SET ${fields.join(', ')} WHERE id=?`, vals);
+}
