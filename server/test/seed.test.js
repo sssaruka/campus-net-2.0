@@ -16,7 +16,7 @@ test('seedAll 后两校数据与账号齐全', async () => {
   await resetDb();
   const printed = await seedAll(deps);
   const [schools] = await query(`SELECT code FROM schools ORDER BY id`);
-  assert.deepEqual(schools.map(s => s.code), ['univ', 'demo']);
+  assert.deepEqual(schools.map(s => s.code), ['sysu', 'scut']);
   const [adm] = await query(
     `SELECT role,status,totp_secret FROM users WHERE email='admin@campus.edu'`);
   assert.equal(adm[0].role, 'admin');
@@ -27,7 +27,7 @@ test('seedAll 后两校数据与账号齐全', async () => {
   assert.equal(superU[0].role, 'super');
   assert.equal(superU[0].school_id, null);
   const [posts] = await query(
-    `SELECT COUNT(*) n FROM posts WHERE school_id=(SELECT id FROM schools WHERE code='univ')`);
+    `SELECT COUNT(*) n FROM posts WHERE school_id=(SELECT id FROM schools WHERE code='sysu')`);
   assert.ok(posts[0].n > 0);
   const [replies] = await query(`SELECT COUNT(*) n FROM replies`);
   assert.ok(replies[0].n > 0);

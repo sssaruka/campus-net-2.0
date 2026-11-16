@@ -1,6 +1,6 @@
 import { findValidSession, removeSession } from '../dao/sessions.js';
 import { findUserWithContext } from '../dao/users.js';
-import { findByCode } from '../dao/schools.js';
+import { findByCode, firstEnabled } from '../dao/schools.js';
 
 /* 手工解析 Cookie（不引 cookie-parser） */
 export function parseCookies(header) {
@@ -31,7 +31,8 @@ export function withAuth(req, res, next) {
   }).catch(next);
 }
 
-/* 学校上下文：登录用户锁定本校（super 除外）；游客看选校 Cookie */
+/* 学校上下文：登录用户锁定本校（super 除外）；
+   游客看选校 Cookie，没有/失效则回落默认学校（首个启用），开屏无需选择 */
 export async function withSchool(req, res, next) {
   try {
     if (req.user) {
@@ -42,8 +43,8 @@ export async function withSchool(req, res, next) {
     }
     const code = req.cookies.campus_net_school;
     const school = code ? await findByCode(code) : null;
-    req.school = school && school.status === 'enabled'
-      ? { id: school.id, code: school.code, name: school.name } : null;
+    const s = school && school.status === 'enabled' ? school : await firstEnabled();
+    req.school = s ? { id: s.id, code: s.code, name: s.name } : null;
     next();
   } catch (e) { next(e); }
 }

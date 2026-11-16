@@ -15,11 +15,13 @@ import { adminRouter } from './routes/admin.js';
 
 export const app = express();
 app.use(express.json({ limit: '64kb' }));
-app.use(withAuth);
-app.use(withSchool);
 
+/* health 在中间件之前注册：探活不碰会话/学校/数据库 */
 app.get('/api/health', (req, res) =>
   res.json({ ok: true, data: { name: 'campus-net-api' } }));
+
+app.use(withAuth);
+app.use(withSchool);
 
 app.use('/api/auth', authRouter);
 app.use('/api/schools', schoolsRouter);

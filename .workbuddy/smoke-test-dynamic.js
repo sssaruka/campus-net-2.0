@@ -396,20 +396,20 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
     '公告' + (bt.indexOf('公告一') > -1) + '入口' + (bt.indexOf('请假申请') > -1) +
     '帖子' + (bt.indexOf('第一条帖子') > -1) + '真题' + (bt.indexOf('高等数学') > -1));
 
-  /* ================= 游客选校弹层（SCHOOL_REQUIRED） ================= */
+  /* ================= 游客默认学校（无选校弹层） ================= */
   const g1 = await makeDom('index.html', { routes: [
-    { m: 'GET', p: '/api/site/home',
-      body: { ok: false, code: 'SCHOOL_REQUIRED', message: '请先选择学校' } } ] });
+    { m: 'GET', p: '/api/site/home', body: homeData } ] });
   await sleep(200);
-  const gate = g1.dom.window.document.getElementById('schoolGateList');
-  check('无学校上下文 → 全屏选校弹层出现', !!gate && gate.children.length === 2);
-  if (gate) {
-    gate.querySelector('[data-code="demo"]').click();
-    await sleep(50);
-    const selCalls = g1.dom.window.__fetchLog.filter((x) => x.url.indexOf('/api/schools/select') > -1);
-    check('点选学校 → POST /api/schools/select', selCalls.length === 1 &&
-      selCalls[0].body.indexOf('"code":"demo"') > -1);
-  }
+  const gd = g1.dom.window.document;
+  check('无选校 Cookie → 不弹选校层，直接渲染内容',
+    !gd.getElementById('schoolGateList') &&
+    gd.body.textContent.indexOf('公告一') > -1);
+  const cardBtn = gd.querySelector('.user-card a.btn');
+  check('首页右侧「立即登录」已接活（指向登录页）',
+    !!cardBtn && /register\.html\?redirect=/.test(cardBtn.getAttribute('href') || ''),
+    cardBtn && cardBtn.getAttribute('href'));
+  const switcher = gd.getElementById('schoolSwitch');
+  check('游客导航栏有学校切换器', !!switcher);
 
   /* ================= 汇总 ================= */
   console.log('\n===== 冒烟测试结果 =====');

@@ -28,11 +28,11 @@ test.beforeEach(async () => {
   await seedTwoSchools();
 });
 
-test('未选校 → SCHOOL_REQUIRED', async () => {
+test('未选校 → 回落默认学校（首个启用，开屏即有内容）', async () => {
   const res = await req.get('/api/site/home');
-  assert.equal(res.status, 400);
-  assert.equal(res.body.code, 'SCHOOL_REQUIRED');
-  assert.equal(res.body.message, '请先选择学校');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.data.paths[0].name, '路径1');   /* 甲校(id=1)为默认 */
 });
 
 test('选甲校只看到甲校内容，id 均为字符串', async () => {
@@ -63,8 +63,9 @@ test('paths 搜索与分类过滤、离线不显示', async () => {
   assert.equal(off.body.data.list.length, 0);
 });
 
-test('停用学校的 Cookie 上下文不可用 → SCHOOL_REQUIRED', async () => {
+test('停用学校的 Cookie → 也回落默认学校', async () => {
   await query(`UPDATE schools SET status='disabled' WHERE code='a'`);
   const res = await req.get('/api/site/home').set('Cookie', 'campus_net_school=a');
-  assert.equal(res.body.code, 'SCHOOL_REQUIRED');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.paths.length, 1);          /* 乙校内容（甲校已停用） */
 });

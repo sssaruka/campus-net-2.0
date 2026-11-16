@@ -160,8 +160,8 @@ export async function seedAll(deps) {
   await query(`DELETE FROM users`);
   await query(`DELETE FROM schools`);
 
-  const univ = await addSchool('univ', '示范大学', 'campus.edu');
-  const demo = await addSchool('demo', '演示学院', 'demo.edu');
+  const univ = await addSchool('sysu', '中山大学', null);
+  const demo = await addSchool('scut', '华南理工大学', null);
 
   const printed = { admins: [] };
   const mkTotp = () => {

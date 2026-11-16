@@ -65,7 +65,7 @@ nginx（前置代理，唯一公网入口）
 campus-net-2.0/
 ├── index.html … admin.html        # 现有 7 页面：零改动
 ├── js/api.js                      # 改：门面签名不变，内部换 fetch + 响应重塑（见 6.3）
-├── js/auth.js                     # 改：注入选校弹层 + 导航栏学校切换器（游客可切，登录固定）
+├── js/auth.js                     # 改：导航栏学校切换器（游客可切，登录固定）+ 首页登录卡接活
 ├── js/register.js                 # 改：注册表单加学校下拉；提交后提示待审核（不自动登录）
 ├── js/admin.js                    # 改：用户审核队列；超管的学校管理视图
 ├── css/  美术资源/                  # 不动（新增样式并入现有文件）
@@ -232,7 +232,7 @@ CREATE TABLE replies (
 
 ### 6.1 约定
 
-- 前缀 `/api`，全部 JSON（上传接口除外，multipart）；响应统一 `{ ok: true, data }` / `{ ok: false, message }`，与现有门面一致。选校缺失时公开内容接口返回 `{ ok:false, code:'SCHOOL_REQUIRED', message:'请先选择学校' }`。
+- 前缀 `/api`，全部 JSON（上传接口除外，multipart）；响应统一 `{ ok: true, data }` / `{ ok: false, message }`，与现有门面一致。游客未选校时回落默认学校（首个启用，即中山大学）；仅当无任何启用学校时返回 `{ ok:false, code:'SCHOOL_REQUIRED', message:'请先选择学校' }`。
 - HTTP 状态码：200 成功；400 参数错误；401 未登录/动态口令错误；403 无权限/禁言/待审核；404 不存在；429 触发限流；500 服务器错误。门面对非 2xx 同样解析 JSON 取 `message` 展示。
 - 权限文案沿用现有：「请先登录」「需要管理员权限」「账号已被禁言」，新增「账号审核中，请等待管理员通过」「学校服务已停用」。
 
@@ -313,7 +313,7 @@ CREATE TABLE replies (
 学校上下文解析（每请求，auth 中间件）
   有会话        → users.school_id（登录用户固定本校，忽略选校 Cookie）
   无会话        → campus_net_school Cookie（code）→ 查启用学校
-  两者皆无      → 公开内容接口返回 SCHOOL_REQUIRED，auth.js 弹选校层
+  两者皆无      → 回落默认学校（首个启用 = 中山大学），开屏无需选择
   学校停用      → 上下文不可用（游客：要求重选；该校用户：登录被拒，**在线会话即时失效**——复用封禁踢线机制）
 
 写操作闸门（middleware）
@@ -398,7 +398,7 @@ TOTP_ENC_KEY=********                # 32 字节随机 hex，TOTP 密钥 AES-256
 4. pm2：`pm2 start deploy/ecosystem.config.js && pm2 save && pm2 startup`。
 5. nginx：配置软链到 `sites-enabled`，`nginx -t && systemctl reload nginx`。
 6. 防火墙：`ufw allow 22,80`（443 待 HTTPS）；**不开放** 3000/3306。
-7. 验证：`curl http://127.0.0.1/api/site/home`（未选校返回 SCHOOL_REQUIRED 属预期）；浏览器走完整闭环。
+7. 验证：`curl http://127.0.0.1/api/site/home`（未选校返回默认学校内容）；浏览器走完整闭环。
 8. HTTPS（有域名后）：`certbot --nginx -d 域名`，同时在 Cookie 追加 `Secure`。
 9. 备份：cron 每日 `mysqldump campus_net` + tar 打包 uploads 目录，保留 7 份。
 
@@ -438,7 +438,7 @@ module.exports = {
 ## 11. 测试策略
 
 - **接口测试**（`server/test/`，node:test + supertest，连 `campus_net_test` 库，每文件 beforeEach 清表重播种）：
-  - 选校与隔离：无 Cookie → SCHOOL_REQUIRED；切换学校内容随切；**B 校上下文（游客 Cookie / B 校管会话）取不到 A 校任何内容**（列表/详情/下载/后台/统计全断言）；停用学校内容不可达、登录被拒。
+  - 选校与隔离：无 Cookie → 默认学校内容；切换学校内容随切；**B 校上下文（游客 Cookie / B 校管会话）取不到 A 校任何内容**（列表/详情/下载/后台/统计全断言）；停用学校内容不可达、登录被拒。
   - auth：注册→pending 登录被拒→校管通过→可登录；驳回删除后同邮箱可重注；封禁拒登；会话过期；限流 429。
   - MFA：学生一步登录；管理员仅账密**不**建会话；错码 401；ticket 过期失效；同一动态码二次使用被拒；重置后旧码失效。
   - 闸门：未登录 401 / 非校管 403 / 校管访问超管接口 403 / 禁言 403，文案精确匹配。

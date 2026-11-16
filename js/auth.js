@@ -34,11 +34,9 @@
     },
 
     /* 渲染导航栏登录态：填充页面上所有 [data-auth-slot]；
-       游客额外注入学校切换器 */
+       游客额外注入学校切换器（未选校时后端默认中山大学） */
     mountNavbar: function () {
-      Auth.mountSchoolGate();                    /* 先确保有学校上下文 */
       var slots = global.document.querySelectorAll('[data-auth-slot]');
-      if (!slots.length) return;
       var u = Auth.current();
       Array.prototype.forEach.call(slots, function (slot) {
         if (u) {
@@ -56,14 +54,43 @@
           Auth.fillSwitcher(slot.querySelector('#schoolSwitch'));
         }
       });
+      Auth.mountUserCard(u);
     },
 
-    /* 游客导航栏的学校切换下拉：选中即写 Cookie 并刷新 */
+    /* 首页右侧「个人面板」：接活「立即登录」死链；登录后显示昵称与退出 */
+    mountUserCard: function (u) {
+      var btn = global.document.querySelector('.user-card a.btn');
+      if (!btn) return;                          /* 仅首页有此卡片 */
+      var name = global.document.querySelector('.user-card .user-name');
+      var sub = global.document.querySelector('.user-card .user-sub');
+      if (u) {
+        if (name) name.textContent = '你好，' + u.nickname;
+        if (sub) sub.textContent = (u.school ? u.school.name + ' · ' : '') +
+          '登录后可上传真题、发帖交流';
+        btn.textContent = '退出登录';
+        btn.removeAttribute('href');
+        btn.onclick = function (e) {
+          e.preventDefault();
+          global.api.auth.logout().then(function () { global.location.reload(); });
+        };
+      } else {
+        btn.setAttribute('href', Auth.loginUrl('index.html'));
+        btn.onclick = null;
+      }
+    },
+
+    /* 游客导航栏的学校切换下拉：显示当前学校，选中即写 Cookie 并刷新 */
     fillSwitcher: function (sel) {
       if (!sel) return;
       global.api.schools.list().then(function (res) {
         if (!res.ok || !res.data.length) return;
-        sel.innerHTML = res.data.map(function (s) {
+        var current = '';
+        try { current = decodeURIComponent(
+          (global.document.cookie.match(/campus_net_school_name=([^;]+)/) || [])[1] || ''); }
+        catch (e) { current = ''; }
+        sel.innerHTML = (current
+          ? '<option value="" disabled selected hidden>📍 ' + esc(current) + '</option>'
+          : '') + res.data.map(function (s) {
           return '<option value="' + esc(s.code) + '">' + esc(s.name) + '</option>';
         }).join('');
         sel.onchange = function () {
@@ -71,38 +98,6 @@
             global.location.reload();
           });
         };
-      });
-    },
-
-    /* 无学校上下文 → 全屏选校弹层（游客一次选择，Cookie 记一年） */
-    mountSchoolGate: function () {
-      if (Auth.current()) return;
-      global.api.site.home().then(function (res) {
-        if (res.code !== 'SCHOOL_REQUIRED') return;
-        var d = global.document;
-        var mask = d.createElement('div');
-        mask.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:9999;' +
-          'display:flex;align-items:center;justify-content:center';
-        mask.innerHTML = '<div style="background:#fff;border-radius:12px;padding:28px 32px;' +
-          'min-width:300px;text-align:center;font-family:system-ui">' +
-          '<h3 style="margin:0 0 8px">请选择你的学校</h3>' +
-          '<p style="color:#64748b;margin:0 0 16px;font-size:13px">选择后可浏览该校内容，随时可在右上角切换</p>' +
-          '<div id="schoolGateList"></div></div>';
-        d.body.appendChild(mask);
-        global.api.schools.list().then(function (r) {
-          if (!r.ok) return;
-          d.getElementById('schoolGateList').innerHTML = r.data.map(function (s) {
-            return '<button type="button" data-code="' + esc(s.code) + '" style="display:block;' +
-              'width:100%;margin:6px 0;padding:10px;border:1px solid #e2e8f0;border-radius:8px;' +
-              'background:#f8fafc;cursor:pointer">' + esc(s.name) + '</button>';
-          }).join('');
-          d.getElementById('schoolGateList').onclick = function (e) {
-            var code = e.target && e.target.getAttribute && e.target.getAttribute('data-code');
-            if (code) {
-              global.api.schools.select(code).then(function () { global.location.reload(); });
-            }
-          };
-        });
       });
     }
   };
