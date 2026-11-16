@@ -240,6 +240,59 @@ adminRouter.delete('/users/:id', requireAdmin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* 校管直建学生号（免注册审核，status normal） */
+adminRouter.post('/users', requireAdmin, async (req, res, next) => {
+  try {
+    const { nickname, email, password } = req.body || {};
+    if (!nickname || !email || !password)
+      return res.status(400).json({ ok: false, message: '参数不完整' });
+    const emailStr = String(email).toLowerCase();
+    if (await usersDao.emailExists(emailStr))
+      return res.status(400).json({ ok: false, message: '该邮箱已被注册' });
+    const id = await usersDao.createUser({
+      school_id: req.user.school_id, nickname, email: emailStr,
+      password_hash: await bcrypt.hash(password, 10),
+      degree: req.body.degree || '本科', year: req.body.year || '2026' });
+    await usersDao.setStatus(id, 'normal');
+    res.status(201).json({ ok: true, data: { id: String(id) } });
+  } catch (e) { next(e); }
+});
+
+/* 角色调整（仅超管；管理员任命走 /schools/:id/admins，此处只做 student↔admin 切换） */
+adminRouter.put('/users/:id/role', requireSuper, async (req, res, next) => {
+  try {
+    const role = req.body.role === 'admin' ? 'admin' : 'student';
+    const t = await usersDao.findById(Number(req.params.id));
+    if (!t || t.school_id == null)
+      return res.status(404).json({ ok: false, message: '用户不存在' });
+    /* 未绑 TOTP 也能提角色；该账号登录时会被「尚未绑定动态口令」拦住 */
+    await usersDao.setRole(t.id, role);
+    if (role === 'student') await removeSessionsByUser(t.id);
+    res.json({ ok: true, data: { id: String(t.id), role } });
+  } catch (e) { next(e); }
+});
+
+/* 删除真题：连带删磁盘文件 */
+adminRouter.delete('/exams/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const e = await examsDao.findExamOwned(req.user.school_id, Number(req.params.id));
+    if (!e) return res.status(404).json({ ok: false, message: '资源不存在' });
+    if (e.file_path)
+      await fs.unlink(path.join(config.uploadsDir, 'exams', e.file_path)).catch(() => {});
+    await query(`DELETE FROM exams WHERE id=?`, [e.id]);
+    res.json({ ok: true, data: { id: String(e.id) } });
+  } catch (err) { next(err); }
+});
+
+/* 恢复默认数据：本校内容重播（不动用户） */
+adminRouter.post('/reset', requireAdmin, async (req, res, next) => {
+  try {
+    const { reseedSchoolContent } = await import('../../scripts/seed-lib.js');
+    await reseedSchoolContent(req.user.school_id);
+    res.json({ ok: true, data: true });
+  } catch (e) { next(e); }
+});
+
 /* ================= 超管：学校管理（跨校但只管学校与校管账号） ================= */
 
 adminRouter.post('/schools', requireSuper, async (req, res, next) => {
