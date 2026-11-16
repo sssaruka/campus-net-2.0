@@ -45,3 +45,23 @@ export async function insertReply(postId, u, content) {
     [postId, u.id, u.nickname, content]);
   return r.insertId;
 }
+
+export async function findPostOwned(schoolId, id) {
+  const [rows] = await query(
+    `SELECT * FROM posts WHERE school_id=? AND id=?`, [schoolId, id]);
+  return rows[0] || null;
+}
+
+export async function findReplyOwned(schoolId, replyId) {
+  const [rows] = await query(
+    `SELECT r.* FROM replies r JOIN posts p ON p.id=r.post_id
+     WHERE p.school_id=? AND r.id=?`, [schoolId, replyId]);
+  return rows[0] || null;
+}
+
+export const updateStatus = (id, status) =>
+  query(`UPDATE posts SET status=? WHERE id=?`, [status, id]);
+
+export const deletePost = async id => query(`DELETE FROM posts WHERE id=?`, [id]);
+
+export const deleteReply = async id => query(`DELETE FROM replies WHERE id=?`, [id]);

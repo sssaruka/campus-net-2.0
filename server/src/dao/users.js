@@ -53,6 +53,26 @@ export const setTotpSecret = (id, cipher) =>
 export const setRole = (id, role) =>
   query(`UPDATE users SET role=? WHERE id=?`, [role, id]);
 
+/* 后台概览统计（键与旧假后端完全一致；全本校） */
+export async function stats(sid) {
+  const one = async (sql) => (await query(sql, [sid]))[0][0].n;
+  return {
+    paths: await one(`SELECT COUNT(*) n FROM paths WHERE school_id=?`),
+    pathsOnline: await one(`SELECT COUNT(*) n FROM paths WHERE school_id=? AND status='online'`),
+    exams: await one(`SELECT COUNT(*) n FROM exams WHERE school_id=? AND status='approved'`),
+    examsPending: await one(`SELECT COUNT(*) n FROM exams WHERE school_id=? AND status='pending'`),
+    examsHidden: await one(
+      `SELECT COUNT(*) n FROM exams WHERE school_id=? AND status='approved' AND visible=0`),
+    posts: await one(`SELECT COUNT(*) n FROM posts WHERE school_id=? AND status='approved'`),
+    postsPending: await one(`SELECT COUNT(*) n FROM posts WHERE school_id=? AND status='pending'`),
+    postsBanned: await one(`SELECT COUNT(*) n FROM posts WHERE school_id=? AND status='banned'`),
+    users: await one(`SELECT COUNT(*) n FROM users WHERE school_id=?`),
+    usersBanned: await one(
+      `SELECT COUNT(*) n FROM users WHERE school_id=? AND status!='normal'`),
+    quick: await one(`SELECT COUNT(*) n FROM quick_links WHERE school_id=? AND enabled=1`)
+  };
+}
+
 export async function findById(id) {
   const [rows] = await query(`SELECT * FROM users WHERE id=?`, [id]);
   return rows[0] || null;

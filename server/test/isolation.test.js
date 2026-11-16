@@ -56,7 +56,7 @@ test('登录用户学校上下文锁定本校（忽略选校 Cookie）', async (
   assert.equal(res.body.data.posts[0].title, '甲校帖');
 });
 
-test('A 校管的后台统计只统计 A 校（stats 端点就绪后启用）', { skip: 'Task 12 恢复' }, async () => {
+test('A 校管的后台统计只统计 A 校', async () => {
   const stats = await req.get('/api/admin/stats').set('Cookie', ADMIN_A);
   assert.equal(stats.body.data.posts, 1);
 });
