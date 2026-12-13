@@ -1,14 +1,15 @@
 /* ============================================================
-   校园社区列表页（v2 全站版）
-   - 数据来自 api.posts.list（只含已发布）
-   - 发帖需登录（Auth），提交后进入待审核，提示「待审核」
-   - 搜索（300ms 防抖）+ 版块筛选在本地对已取回列表过滤
-   - 帖子卡片点击进入 post.html?id=xxx
+   校园社区列表页：顶部版块标签 + 搜索 + 发帖弹窗
+   - 列表只含已发布帖子（/api/posts）
+   - 发帖需登录，提交后 pending，可在个人中心查看进度
    ============================================================ */
 (function () {
   'use strict';
 
-  var state = { posts: [], loaded: false, keyword: '', board: '全部' };
+  var state = {
+    posts: [], loaded: false, keyword: '', board: '全部',
+    boards: ['全部', '二手交易', '失物招领', '学习交流']
+  };
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -29,13 +30,16 @@
 
   function renderAuthorRow() {
     var box = document.getElementById('authorRow');
+    if (!box) return;
     var u = Auth.current();
     box.innerHTML = u
-      ? '<label>发帖人</label><p class="author-line">👋 你好，<b>' + esc(u.nickname) + '</b>（发布后待管理员审核）</p>'
-      : '<label>发帖人</label><p class="author-line">⛔ 发帖需先 <a href="' + Auth.loginUrl('community.html') + '">登录</a></p>';
+      ? '<label>发帖人</label><p class="author-line">👋 你好，<b>' + esc(u.nickname) +
+        '</b>（发布后待管理员审核）</p>'
+      : '<label>发帖人</label><p class="author-line">⛔ 发帖需先 <a href="' +
+        Auth.loginUrl('community.html') + '">登录</a></p>';
   }
 
-  function visiblePosts() {
+  function boardPosts() {
     var kw = state.keyword.trim().toLowerCase();
     return state.posts.filter(function (p) {
       var boardOk = state.board === '全部' || p.board === state.board;
@@ -46,13 +50,39 @@
     });
   }
 
+  function renderTabs() {
+    var box = document.getElementById('boardTabs');
+    if (!box) return;
+    box.innerHTML = state.boards.map(function (b) {
+      var n = b === '全部' ? state.posts.length :
+        state.posts.filter(function (p) { return p.board === b; }).length;
+      return '<button type="button" class="board-tab' +
+        (b === state.board ? ' active' : '') + '" data-board="' + esc(b) + '">' +
+        esc(b) + '<span class="board-count">' + n + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.board-tab'), function (btn) {
+      btn.onclick = function () {
+        state.board = btn.getAttribute('data-board');
+        renderTabs();
+        render();
+      };
+    });
+    var sel = document.getElementById('postBoard');
+    if (sel) {
+      sel.innerHTML = state.boards.filter(function (b) { return b !== '全部'; })
+        .map(function (b) {
+          return '<option value="' + esc(b) + '">' + esc(b) + '</option>';
+        }).join('');
+    }
+  }
+
   function render() {
     var box = document.getElementById('postList');
-    var list = visiblePosts();
+    var list = boardPosts();
     if (!list.length) {
       box.innerHTML = '<div class="list-state">' +
-        (state.posts.length ? '没找到相关内容' : (state.loaded ? '还没有帖子，来发第一条吧' : '加载中…')) +
-        '</div>';
+        (state.posts.length ? '这个版块还没有帖子' :
+          (state.loaded ? '还没有帖子，来发第一条吧' : '加载中…')) + '</div>';
       return;
     }
     box.innerHTML = list.map(function (p) {
@@ -65,23 +95,44 @@
                '</div>' +
                '<div class="post-title">' + esc(p.title) + '</div>' +
                '<div class="post-content">' + esc(p.content) + '</div>' +
-               '<div class="post-foot">' + meta + (p.replies ? p.replies.length : 0) + ' 回帖 · 查看详情 →</div>' +
+               '<div class="post-foot">' + meta +
+                 (p.replies ? p.replies.length : 0) + ' 回帖 · 查看详情 →</div>' +
              '</article>';
     }).join('');
     Array.prototype.forEach.call(box.querySelectorAll('.community-post'), function (card) {
-      card.onclick = function () { location.href = 'post.html?id=' + encodeURIComponent(card.getAttribute('data-id')); };
+      card.onclick = function () {
+        location.href = 'post.html?id=' + encodeURIComponent(card.getAttribute('data-id'));
+      };
     });
   }
 
   function fetchList() {
     document.getElementById('postList').innerHTML = '<div class="list-state">加载中…</div>';
     api.posts.list({}).then(function (res) {
-      if (res.ok) { state.posts = res.data.list; state.loaded = true; render(); }
-      else document.getElementById('postList').innerHTML = '<div class="list-state">加载失败，请刷新重试</div>';
+      if (!res.ok) {
+        document.getElementById('postList').innerHTML =
+          '<div class="list-state">加载失败，请刷新重试</div>';
+        return;
+      }
+      state.posts = res.data.list;
+      if (res.data.boards && res.data.boards.length) state.boards = res.data.boards;
+      state.loaded = true;
+      renderTabs();
+      render();
     });
   }
 
-  /* ---------- 发帖：需登录 → 提交 → 待审核提示 ---------- */
+  function openPostModal() {
+    if (!Auth.requireLogin()) return;
+    document.getElementById('postTip').classList.remove('show');
+    document.getElementById('postFail').classList.remove('show');
+    var sel = document.getElementById('postBoard');
+    if (sel && state.board !== '全部') sel.value = state.board;
+    document.getElementById('postModal').classList.add('show');
+  }
+
+  document.getElementById('newPostBtn').onclick = openPostModal;
+
   document.getElementById('postForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!Auth.requireLogin()) return;
@@ -102,18 +153,19 @@
 
     api.posts.create({ board: board, title: title, content: content }).then(function (res) {
       if (res.ok) {
-        tip.textContent = '📤 ' + res.data.message + '，通过后对所有人可见';
+        tip.innerHTML = '✅ ' + esc(res.data.message) +
+          '。可在 <a href="profile.html">个人中心 → 我的帖子</a> 查看审核进度。';
         tip.classList.add('show');
         document.getElementById('postTitle').value = '';
         document.getElementById('postContent').value = '';
+        fetchList();
       } else {
-        fail.textContent = res.message;   /* 未登录 / 禁言 等 */
+        fail.textContent = res.message;
         fail.classList.add('show');
       }
     });
   });
 
-  /* ---------- 实时搜索（input + 300ms 防抖） ---------- */
   var debounceTimer = null;
   document.getElementById('searchInput').addEventListener('input', function () {
     clearTimeout(debounceTimer);
@@ -123,12 +175,18 @@
     }, 300);
   });
 
-  document.getElementById('boardFilter').addEventListener('change', function () {
-    state.board = this.value;
-    render();
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet-close'), function (el) {
+    el.onclick = function () {
+      document.getElementById(el.getAttribute('data-close')).classList.remove('show');
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet-modal'), function (el) {
+    el.addEventListener('click', function (ev) {
+      if (ev.target === el) el.classList.remove('show');
+    });
   });
 
-  Auth.mountNavbar();
-  renderAuthorRow();
+  Auth.mountNavbar().then(renderAuthorRow);
+  renderTabs();
   fetchList();
 })();

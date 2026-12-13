@@ -1542,3 +1542,16 @@ button.ann-card {
 }
 .announce-detail { font-size: 14px; line-height: 1.7; color: var(--text); }
 .announce-detail .ann-detail-item { margin: 0 0 8px; }
+
+.community-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.community-head .page-sub { margin-bottom: 0; }
+.community-toolbar { align-items: flex-start; }
+.community-toolbar .board-tabs { margin-bottom: 0; flex-wrap: wrap; }
+.board-count { margin-left: 4px; font-size: 11px; opacity: .7; }
+.sheet-card .post-form { margin-bottom: 0; }

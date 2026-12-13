@@ -265,6 +265,12 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   await sleep(150);
   check('T2 登录用户显示发帖人昵称', cd.getElementById('authorRow').textContent.indexOf('王同学') > -1);
   check('T2 无帖子显示空状态', cd.getElementById('postList').textContent.indexOf('还没有帖子') > -1);
+  check('T2 顶部有发帖按钮与版块标签',
+    !!cd.getElementById('newPostBtn') && cd.querySelectorAll('.board-tab').length >= 4);
+  cd.getElementById('newPostBtn').click();
+  await sleep(20);
+  check('T2 发帖按钮打开弹窗',
+    cd.getElementById('postModal').classList.contains('show'));
 
   const titles = ['第一条帖子', '第二条帖子', '第三条帖子'];
   for (const t of titles) {
@@ -294,6 +300,20 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   check('T2 审核通过后刷新 → 3 条倒序（最新在上）',
     order.length === 3 && order[0] === '第三条帖子' && order[2] === '第一条帖子', order.join(' / '));
   check('T2 模板渲染出 3 个 article', cd2.querySelectorAll('.community-post').length === 3);
+
+  function clickBoard(name) {
+    const btn = Array.from(cd2.querySelectorAll('.board-tab'))
+      .find(b => b.textContent.indexOf(name) > -1);
+    if (btn) btn.click();
+  }
+  clickBoard('学习交流');
+  await sleep(20);
+  check('T2 版块切换：学习交流 3 条', cd2.querySelectorAll('.community-post').length === 3);
+  clickBoard('二手交易');
+  await sleep(20);
+  check('T2 版块切换：二手交易 0 条', cd2.querySelectorAll('.community-post').length === 0);
+  clickBoard('全部');
+  await sleep(20);
 
   /* T3 实时搜索（input + 300ms 防抖 + trim）—— 前端本地过滤 */
   const search = cd2.getElementById('searchInput');

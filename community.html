@@ -30,48 +30,49 @@
 
   <div class="page-wrap wide">
 
-    <h1 class="page-title">校园社区</h1>
-    <p class="page-sub">发帖需登录 · 提交后待管理员审核 · 支持实时搜索和版块筛选</p>
-
-    <!-- 发帖表单 -->
-    <form class="form-card post-form" id="postForm" novalidate>
-      <div class="form-grid">
-        <div class="form-row">
-          <label for="postBoard">版块</label>
-          <select class="form-input" id="postBoard">
-            <option>二手交易</option>
-            <option>失物招领</option>
-            <option>学习交流</option>
-          </select>
-        </div>
-        <div class="form-row span2" id="authorRow"></div>
-        <div class="form-row span2">
-          <label for="postTitle">标题</label>
-          <input class="form-input" type="text" id="postTitle" placeholder="一句话说清主题">
-        </div>
-        <div class="form-row span2">
-          <label for="postContent">正文</label>
-          <textarea class="form-input" id="postContent" placeholder="详细说说……"></textarea>
-        </div>
+    <div class="community-head">
+      <div>
+        <h1 class="page-title">校园社区</h1>
+        <p class="page-sub">二手交易 · 失物招领 · 学习交流；发帖需登录，提交后待管理员审核</p>
       </div>
-      <p class="form-success" id="postTip"></p>
-      <p class="form-fail" id="postFail"></p>
-      <button type="submit" class="btn-submit">发 布</button>
-    </form>
-
-    <!-- 搜索 + 版块筛选工具条 -->
-    <div class="community-toolbar">
-      <input class="form-input search-input" type="text" id="searchInput" placeholder="搜索标题或正文，输入即过滤…">
-      <select class="form-input" id="boardFilter">
-        <option>全部</option>
-        <option>二手交易</option>
-        <option>失物招领</option>
-        <option>学习交流</option>
-      </select>
+      <button type="button" class="btn btn-primary" id="newPostBtn">＋ 发帖</button>
     </div>
 
-    <!-- 帖子列表（由 JS 渲染） -->
+    <div class="community-toolbar">
+      <input class="form-input search-input" type="text" id="searchInput" placeholder="搜索标题或正文，输入即过滤…">
+      <div class="board-tabs" id="boardTabs"></div>
+    </div>
+
     <div class="community-list" id="postList"></div>
+
+    <div class="sheet-modal" id="postModal">
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <h3>发布帖子</h3>
+          <button type="button" class="sheet-close" data-close="postModal">×</button>
+        </div>
+        <form class="post-form" id="postForm" novalidate>
+          <div class="form-grid">
+            <div class="form-row">
+              <label for="postBoard">版块</label>
+              <select class="form-input" id="postBoard"></select>
+            </div>
+            <div class="form-row span2" id="authorRow"></div>
+            <div class="form-row span2">
+              <label for="postTitle">标题</label>
+              <input class="form-input" type="text" id="postTitle" placeholder="一句话说清主题">
+            </div>
+            <div class="form-row span2">
+              <label for="postContent">正文</label>
+              <textarea class="form-input" id="postContent" placeholder="详细说说……"></textarea>
+            </div>
+          </div>
+          <p class="form-success" id="postTip"></p>
+          <p class="form-fail" id="postFail"></p>
+          <button type="submit" class="btn-submit">发 布</button>
+        </form>
+      </div>
+    </div>
 
   </div>
 
