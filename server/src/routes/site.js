@@ -20,7 +20,8 @@ siteRouter.get('/home', requireSchool, async (req, res, next) => {
       categories: (await listCategories(sid)).map(c => c.name),
       paths: (await pathsDao.listOnline(sid)).map(pathRow),
       exams: (await examsDao.listApproved(sid)).map(examRow),
-      posts: (await postsDao.listApproved(sid)).map(p => postRow(p, p.replies))
+      posts: (await postsDao.listApproved(sid)).map(p => postRow(p, p.replies)),
+      boards: ['全部'].concat(postsDao.BOARDS)
     } });
   } catch (e) { next(e); }
 });
