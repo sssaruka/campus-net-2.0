@@ -1519,3 +1519,26 @@ textarea.form-input {
   color: var(--text-light);
 }
 .user-card-logout:hover { color: var(--primary-deep); }
+
+/* 首页锚点滚动：避开吸顶导航 */
+#sections, .panel { scroll-margin-top: 80px; }
+
+/* 公告卡改为按钮后复位默认样式 */
+button.ann-card {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.ann-all {
+  margin-top: 8px;
+  border: 1px dashed var(--primary);
+  background: transparent;
+  color: var(--primary-deep);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.announce-detail { font-size: 14px; line-height: 1.7; color: var(--text); }
+.announce-detail .ann-detail-item { margin: 0 0 8px; }

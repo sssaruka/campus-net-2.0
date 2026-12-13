@@ -55,19 +55,41 @@
   }
 
   /* ---------- ② 公告大卡 ---------- */
+  function openAnnounce(title, html) {
+    document.getElementById('announceModalTitle').textContent = title;
+    document.getElementById('announceModalBody').innerHTML = html;
+    document.getElementById('announceModal').classList.add('show');
+  }
+
   function renderAnnounce() {
     var box = document.getElementById('announceCards');
     if (!box) return;
-    box.innerHTML = state.announce.length
-      ? state.announce.slice(0, 3).map(function (t, i) {
-          return '<a class="ann-card" href="#">' +
-                   '<span class="ann-head"><span>📢 最新公告</span></span>' +
-                   '<p>' + esc(t) + '</p>' +
-                   '<span class="ann-more">查看详情 →</span>' +
-                   '<span class="ann-num">0' + (i + 1) + '</span>' +
-                 '</a>';
-        }).join('')
-      : '<a class="ann-card" href="#"><span class="ann-head"><span>📢 最新公告</span></span><p>暂无公告</p></a>';
+    if (!state.announce.length) {
+      box.innerHTML = '<div class="ann-card"><span class="ann-head"><span>📢 最新公告</span></span><p>暂无公告</p></div>';
+      return;
+    }
+    box.innerHTML = state.announce.slice(0, 3).map(function (t, i) {
+      return '<button type="button" class="ann-card" data-ann="' + i + '">' +
+               '<span class="ann-head"><span>📢 最新公告</span></span>' +
+               '<p>' + esc(t) + '</p>' +
+               '<span class="ann-more">查看详情 →</span>' +
+               '<span class="ann-num">0' + (i + 1) + '</span>' +
+             '</button>';
+    }).join('') + (state.announce.length > 3
+      ? '<button type="button" class="ann-all" id="announceAll">查看全部公告</button>' : '');
+
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ann]'), function (btn) {
+      btn.onclick = function () {
+        var i = Number(btn.getAttribute('data-ann'));
+        openAnnounce('最新公告', '<p>' + esc(state.announce[i]) + '</p>');
+      };
+    });
+    var all = document.getElementById('announceAll');
+    if (all) all.onclick = function () {
+      openAnnounce('全部公告', state.announce.map(function (t) {
+        return '<p class="ann-detail-item">• ' + esc(t) + '</p>';
+      }).join(''));
+    };
   }
 
   /* ---------- ③ 企微路径 ---------- */
@@ -235,6 +257,16 @@
   renderAnnounce();
   initBanner();
   bindSearch();
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet-close'), function (el) {
+    el.onclick = function () {
+      document.getElementById(el.getAttribute('data-close')).classList.remove('show');
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet-modal'), function (el) {
+    el.addEventListener('click', function (ev) {
+      if (ev.target === el) el.classList.remove('show');
+    });
+  });
   Auth.mountNavbar();
 
   api.site.home().then(function (res) {

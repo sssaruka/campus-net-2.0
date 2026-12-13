@@ -20,9 +20,9 @@
 
       <nav class="nav-links">
         <a href="index.html" class="active">首页</a>
-        <a href="#panel-path">企微路径</a>
-        <a href="#panel-exam">真题资源</a>
-        <a href="#panel-post">校园社区</a>
+        <a href="paths.html">企微路径</a>
+        <a href="exams.html">真题资源</a>
+        <a href="community.html">校园社区</a>
       </nav>
 
       <div class="search-box">
@@ -53,19 +53,19 @@
             <span class="banner-en">WELCOME</span>
             <h1>教你正确使用校内网</h1>
             <p>入站必看！！！找入口 · 找资料 · 找信息，一站完成</p>
-            <span class="banner-btn">开始浏览 ↓</span>
+            <a class="banner-btn" href="#sections">开始浏览 ↓</a>
           </div>
           <div class="banner-slide slide-2">
             <span class="banner-en">EXAM BANK</span>
             <h1>历年期末真题免费下载</h1>
             <p>高等数学、数据结构、大学英语……学长学姐留下的宝藏</p>
-            <a class="banner-btn" href="#panel-exam">进入真题库 →</a>
+            <a class="banner-btn" href="exams.html">进入真题库 →</a>
           </div>
           <div class="banner-slide slide-3">
             <span class="banner-en">COMMUNITY</span>
             <h1>校园社区 · 互助大家庭</h1>
             <p>二手交易 · 失物招领 · 学习交流，有困难找同学</p>
-            <a class="banner-btn" href="#panel-post">去逛逛 →</a>
+            <a class="banner-btn" href="community.html">去逛逛 →</a>
           </div>
         </div>
         <button type="button" class="banner-arrow prev" id="bannerPrev" aria-label="上一张">‹</button>
@@ -96,7 +96,7 @@
   <main>
 
     <!-- ③ 第二屏：三大板块并排 -->
-    <section class="section section-main">
+    <section class="section section-main" id="sections">
       <div class="container triple">
 
         <!-- 企微路径导航 -->
@@ -135,6 +135,16 @@
     </section>
 
   </main>
+
+  <div class="sheet-modal" id="announceModal">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h3 id="announceModalTitle">最新公告</h3>
+        <button type="button" class="sheet-close" data-close="announceModal">×</button>
+      </div>
+      <div id="announceModalBody" class="announce-detail"></div>
+    </div>
+  </div>
 
   <!-- ④ 页脚（紧凑单行） -->
   <footer class="footer">

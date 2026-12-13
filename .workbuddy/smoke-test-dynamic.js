@@ -423,6 +423,17 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
     hd.body.textContent.indexOf('⬇ ') < 0 &&
     hd.body.textContent.indexOf('👍') < 0);
 
+  check('首页顶部导航指向独立页面',
+    !!hd.querySelector('.nav-links a[href="exams.html"]') &&
+    !!hd.querySelector('.nav-links a[href="paths.html"]') &&
+    !!hd.querySelector('.nav-links a[href="community.html"]'));
+  const annCard = hd.querySelector('.ann-card');
+  if (annCard) { annCard.click(); await sleep(30); }
+  check('公告卡可点击并打开详情',
+    !!hd.getElementById('announceModal') &&
+    hd.getElementById('announceModal').classList.contains('show') &&
+    hd.getElementById('announceModalBody').textContent.indexOf('公告一') > -1);
+
   /* ================= 游客默认学校（无选校弹层） ================= */
   const g1 = await makeDom('index.html', { routes: [
     { m: 'GET', p: '/api/site/home', body: homeData } ] });
