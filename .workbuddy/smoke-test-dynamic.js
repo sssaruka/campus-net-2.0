@@ -469,6 +469,30 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   check('游客导航栏只显示学校，不再有切换器',
     !gd.getElementById('schoolSwitch') && !!gd.querySelector('.school-badge'));
 
+  /* ================= 个人中心 ================= */
+  const profileUser = Object.assign({}, WANG, { name: '王五', sid: '2024001',
+    college: '计算机学院', degree: '本科', year: '2024' });
+  const pr = await makeDom('profile.html', { session: WANG, routes: [
+    { m: 'GET', p: '/api/auth/profile', body: { ok: true, data: profileUser } },
+    { m: 'GET', p: '/api/exams/mine', body: { ok: true, data: [
+      { id: '21', title: '待审卷', course: '高数', term: '2025 秋', date: '2026-10-01',
+        status: 'pending', visible: false, file: { kind: 'meta', name: 'f.pdf' } },
+      { id: '22', title: '通过卷', course: '高数', term: '2025 秋', date: '2026-10-02',
+        status: 'approved', visible: true, file: { kind: 'image', name: 'a.png',
+          dataUrl: '/uploads/exams/1/a.png' } }
+    ] } },
+    { m: 'GET', p: '/api/posts/mine', body: { ok: true, data: [
+      { id: '31', board: '学习交流', title: '待审帖', status: 'pending', createdAt: Date.now() }
+    ] } }
+  ] });
+  const pd2 = pr.dom.window.document;
+  check('个人中心无脚本错误', pr.errors.length === 0, pr.errors.join(' | '));
+  await sleep(200);
+  check('个人中心渲染资料与审核状态',
+    pd2.getElementById('pfNickname').value === '王同学' &&
+    pd2.body.textContent.indexOf('待审核') > -1 &&
+    pd2.body.textContent.indexOf('已通过') > -1);
+
   /* ================= 汇总 ================= */
   console.log('\n===== 冒烟测试结果 =====');
   results.forEach((l) => console.log(l));
