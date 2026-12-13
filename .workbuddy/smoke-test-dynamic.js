@@ -33,7 +33,7 @@ window.fetch = function (url, opts) {
 
 function inlineScripts(file) {
   let html = fs.readFileSync(path.join(DIR, file), 'utf8');
-  html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) =>
+  html = html.replace(/<script src="([^"?]+)(?:\?[^"]*)?"><\/script>/g, (m, src) =>
     '<script>' + fs.readFileSync(path.join(DIR, src), 'utf8') + '</script>');
   return html;
 }
