@@ -50,7 +50,10 @@ function makeDom(fileWithSearch, extra) {
   const defaults = [
     { m: 'GET', p: '/api/schools', body: { ok: true, data: [
       { code: 'univ', name: '示范大学' }, { code: 'demo', name: '演示学院' }] } },
-    { m: 'GET', p: '/api/auth/me', body: { ok: true, data: null } }
+    { m: 'GET', p: '/api/schools/current', body: { ok: true,
+      data: { code: 'univ', name: '示范大学' } } },
+    { m: 'GET', p: '/api/auth/me', body: extra && extra.session
+      ? { ok: true, data: extra.session } : { ok: true, data: null } }
   ];
   const routes = defaults.concat((extra && extra.routes) || []);
   const plainRoutes = JSON.parse(JSON.stringify(routes));  /* 函数体路由构造后再补 */
@@ -408,8 +411,8 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   check('首页右侧「立即登录」已接活（指向登录页）',
     !!cardBtn && /register\.html\?redirect=/.test(cardBtn.getAttribute('href') || ''),
     cardBtn && cardBtn.getAttribute('href'));
-  const switcher = gd.getElementById('schoolSwitch');
-  check('游客导航栏有学校切换器', !!switcher);
+  check('游客导航栏只显示学校，不再有切换器',
+    !gd.getElementById('schoolSwitch') && !!gd.querySelector('.school-badge'));
 
   /* ================= 汇总 ================= */
   console.log('\n===== 冒烟测试结果 =====');

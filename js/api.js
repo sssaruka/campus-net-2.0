@@ -46,10 +46,10 @@
 
   var api = { IMG_MAX_BYTES: IMG_MAX_BYTES };
 
-  /* ================= schools（选校） ================= */
+  /* ================= schools（学校只读） ================= */
   api.schools = {
     list: function () { return http('GET', '/schools'); },
-    select: function (code) { return http('POST', '/schools/select', { code: code }); }
+    current: function () { return http('GET', '/schools/current'); }
   };
 
   /* ================= auth ================= */
@@ -96,7 +96,9 @@
         else if (res.ok && !res.data) clearCache();
         return res;
       });
-    }
+    },
+    profile: function () { return http('GET', '/auth/profile'); },
+    updateProfile: function (d) { return http('PUT', '/auth/profile', d); }
   };
 
   /* 「全部」是前端的"不过滤"标签，后端契约是空串 */
@@ -152,7 +154,8 @@
       }).catch(function () { return fail('网络异常，请稍后重试'); });
     },
 
-    download: function (id) { return http('POST', '/exams/' + id + '/download'); }
+    download: function (id) { return http('POST', '/exams/' + id + '/download'); },
+    mine: function () { return http('GET', '/exams/mine'); }
   };
 
   /* ================= posts ================= */
@@ -171,7 +174,8 @@
     },
     reply: function (id, data) {
       return http('POST', '/posts/' + id + '/replies', { content: (data || {}).content });
-    }
+    },
+    mine: function () { return http('GET', '/posts/mine'); }
   };
 
   /* ================= admin（全部需要管理员会话） ================= */

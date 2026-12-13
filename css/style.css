@@ -1495,3 +1495,27 @@ textarea.form-input {
 .reply-form.reply-hidden { display: none; }
 .reply-login-hint { font-size: 14px; color: var(--text-sub, #5B7286); margin: 0 0 10px; }
 .card-title { font-size: 16px; font-weight: 700; color: var(--text-main, #2F4858); margin-bottom: 12px; }
+
+/* 学校只读徽标 */
+.school-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--side-bg);
+  color: var(--primary-deep);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 首页用户卡的退出链接 */
+.user-card-logout {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-light);
+}
+.user-card-logout:hover { color: var(--primary-deep); }

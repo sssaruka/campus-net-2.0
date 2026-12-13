@@ -7,12 +7,12 @@
 
   var state = {
     keyword: '', board: '全部',
+    boards: ['全部', '二手交易', '失物招领', '学习交流'],
     announce: [], quick: [], categories: [],
     paths: [], exams: [], posts: []
   };
 
   var CAT_CLASS = ['tag-blue', 'tag-green', 'tag-purple', 'tag-orange'];
-  var BOARDS = ['全部', '二手交易', '失物招领', '学习交流'];
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -116,7 +116,7 @@
 
   /* ---------- ⑤ 校园社区 ---------- */
   function renderPosts() {
-    document.getElementById('boardTabs').innerHTML = BOARDS.map(function (b) {
+    document.getElementById('boardTabs').innerHTML = state.boards.map(function (b) {
       return '<button type="button" class="board-tab' + (b === state.board ? ' active' : '') + '">' + b + '</button>';
     }).join('');
 
@@ -228,20 +228,6 @@
     input.onkeydown = function (e) { if (e.key === 'Enter') doSearch(); };
   }
 
-  /* ---------- ⑧ 学校选择（记忆在本地，刷新不丢） ---------- */
-  var SCHOOL_KEY = 'campus_net_2_school';
-
-  function bindSchool() {
-    var sel = document.getElementById('schoolSelect');
-    if (!sel) return;
-    var saved = null;
-    try { saved = localStorage.getItem(SCHOOL_KEY); } catch (e) { saved = null; }
-    if (saved) sel.value = saved;
-    sel.onchange = function () {
-      try { localStorage.setItem(SCHOOL_KEY, sel.value); } catch (e) { /* 忽略存储失败 */ }
-    };
-  }
-
   function renderAll() {
     renderQuick(); renderPaths(); renderExams(); renderPosts();
   }
@@ -251,7 +237,6 @@
   renderAnnounce();
   initBanner();
   bindSearch();
-  bindSchool();
   Auth.mountNavbar();
 
   api.site.home().then(function (res) {
@@ -262,6 +247,7 @@
     state.paths = res.data.paths;
     state.exams = res.data.exams;
     state.posts = res.data.posts;
+    state.boards = res.data.boards && res.data.boards.length ? res.data.boards : state.boards;
     renderAll();
     renderAnnounce();
   });
