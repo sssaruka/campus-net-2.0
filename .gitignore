@@ -10,3 +10,10 @@ server/.env
 server/.env.test
 server/uploads/
 server/uploads-test/
+
+# 本地发布包与调试产物，不进仓库
+/dist/
+.workbuddy/*.png
+
+# 本地部署资料（含服务器凭据），不进仓库
+服务器部署相关/
