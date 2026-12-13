@@ -2510,6 +2510,7 @@ ls -lh /srv/lele/backups/ | tail -3
 
 ```bash
 # 本机
+ssh lele@8.148.183.90 'mkdir -p /tmp/lele-release'
 scp dist/campus2.0-v1.0.1-aliyun.tar.gz* lele@8.148.183.90:/tmp/lele-release/
 # 服务器
 cd /tmp/lele-release && sha256sum -c campus2.0-v1.0.1-aliyun.tar.gz.sha256
