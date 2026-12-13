@@ -1042,7 +1042,7 @@
         '<div class="admin-gate-card">' +
           '<h2>🔒 需要管理员权限</h2>' +
           '<p>请用管理员账号登录后再进入后台（管理员登录需「腾讯身份验证器」动态口令）</p>' +
-          '<a class="btn btn-primary" href="register.html?redirect=admin.html">去登录</a>' +
+          '<a class="btn btn-primary" href="register.html?admin=1&redirect=admin.html">管理员登录</a>' +
           '<a class="btn btn-ghost" href="index.html" style="margin-left:8px">返回前台</a>' +
         '</div>' +
       '</div>';

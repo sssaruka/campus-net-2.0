@@ -9,27 +9,21 @@
 </head>
 <body>
 
-  <!-- 顶部导航（与首页同款） -->
-  <header class="navbar">
-    <div class="container navbar-inner">
-      <a href="index.html" class="logo">
+  <header class="auth-top">
+    <div class="container auth-top-inner">
+      <span class="logo">
         <span class="logo-icon">🏫</span>
         <span class="logo-text">校园网<em>2.0</em></span>
-      </a>
-      <nav class="nav-links">
-        <a href="index.html">首页</a>
-        <a href="community.html">校园社区</a>
-      </nav>
-      <div class="user-actions">
-        <a href="index.html" class="btn btn-outline">← 返回首页</a>
-      </div>
+      </span>
+      <a href="index.html" class="btn btn-outline">← 返回首页</a>
     </div>
   </header>
 
   <div class="page-wrap">
 
+    <div class="admin-mode-badge" id="adminModeBadge" hidden>🔐 管理后台 · 仅管理员</div>
     <h1 class="page-title" id="pageTitle">欢迎回来</h1>
-    <p class="page-sub">加入校内网 2.0，找入口 · 找资料 · 找信息 · 登录后可上传真题、发帖交流（演示管理员：admin@campus.edu / admin12345）</p>
+    <p class="page-sub" id="pageSub">加入校内网 2.0，找入口 · 找资料 · 找信息 · 登录后可上传真题、发帖交流</p>
 
     <!-- 已登录用户条（localStorage 恢复） -->
     <div class="user-banner" id="userBanner">

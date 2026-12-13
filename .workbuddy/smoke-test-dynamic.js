@@ -94,6 +94,8 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   const r = await makeDom('register.html');
   const rd = r.dom.window.document, w1 = r.dom.window;
   check('T1 注册页无脚本错误', r.errors.length === 0, r.errors.join(' | '));
+  check('T1 登录页顶部没有主导航', rd.querySelectorAll('.nav-links').length === 0);
+  check('T1 只保留一个返回首页链接', rd.querySelectorAll('.auth-top a').length === 1);
   await sleep(50);
   check('T1 学校下拉已注入并有选项', rd.getElementById('schoolCode') &&
     rd.getElementById('schoolCode').options.length === 3);
@@ -492,6 +494,30 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
     pd2.getElementById('pfNickname').value === '王同学' &&
     pd2.body.textContent.indexOf('待审核') > -1 &&
     pd2.body.textContent.indexOf('已通过') > -1);
+
+  /* ================= 管理员登录模式 ================= */
+  const ra = await makeDom('register.html?admin=1');
+  const rad = ra.dom.window.document;
+  check('管理员模式无脚本错误', ra.errors.length === 0, ra.errors.join(' | '));
+  check('管理员模式视觉区分',
+    rad.body.classList.contains('admin-auth-mode') &&
+    rad.getElementById('adminModeBadge').hidden === false &&
+    rad.getElementById('pageTitle').textContent === '管理员登录' &&
+    rad.getElementById('tabReg').style.display === 'none');
+
+  const rj = await makeDom('register.html?admin=1', { routes: [
+    { m: 'POST', p: '/api/auth/login', body: { ok: true, data: {
+      id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'student',
+      status: '正常', school: { code: 'demo', name: '演示学院' } } } },
+    { m: 'POST', p: '/api/auth/logout', body: { ok: true, data: true } }
+  ] });
+  const rjd = rj.dom.window.document;
+  rjd.getElementById('loginEmail').value = 'wang@demo.edu';
+  rjd.getElementById('loginPassword').value = '12345678';
+  submit(rj.dom.window, rjd.getElementById('loginForm'));
+  await sleep(80);
+  check('管理员模式拒绝学生账号',
+    rjd.getElementById('failBox').textContent.indexOf('不是管理员') > -1);
 
   /* ================= 汇总 ================= */
   console.log('\n===== 冒烟测试结果 =====');

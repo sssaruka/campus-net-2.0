@@ -1589,3 +1589,29 @@ button.ann-card {
 .status-badge.pending { background: #FBF1E3; color: #9A6B2F; }
 .status-badge.ok { background: #E3F0E8; color: #4E7A5A; }
 .status-badge.bad { background: #F9EDEA; color: #A84E42; }
+
+.auth-top { background: var(--card); box-shadow: 0 1px 4px rgba(64, 97, 110, .12); }
+.auth-top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+}
+.auth-top .logo { font-size: 20px; font-weight: 700; }
+.admin-mode-badge {
+  display: inline-block;
+  background: #2F4858;
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  margin-bottom: 14px;
+}
+.admin-mode-badge[hidden] { display: none; }
+body.admin-auth-mode { background: #E9EEF2; }
+body.admin-auth-mode .auth-top { background: #2F4858; color: #fff; }
+body.admin-auth-mode .auth-top .logo-text em { background: #fff; color: #2F4858; }
+body.admin-auth-mode .auth-top .btn-outline { border-color: #fff; color: #fff; }
+body.admin-auth-mode .form-card { border-top: 4px solid #2F4858; }
+body.admin-auth-mode .page-title { color: #2F4858; }
+body.admin-auth-mode .auth-tabs { background: #D7E1E8; }

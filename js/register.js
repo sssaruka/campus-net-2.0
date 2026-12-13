@@ -14,6 +14,8 @@
 (function () {
   'use strict';
 
+  var ADMIN_MODE = /(?:[?&]admin=1)(?:&|$)/.test(location.search);
+
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   var form = document.getElementById('regForm');
@@ -70,7 +72,7 @@
     form.classList.toggle('auth-hidden', isLogin);
     document.getElementById('tabLogin').classList.toggle('active', isLogin);
     document.getElementById('tabReg').classList.toggle('active', !isLogin);
-    pageTitle.textContent = isLogin ? '欢迎回来' : '注册账号';
+    pageTitle.textContent = isLogin ? (ADMIN_MODE ? '管理员登录' : '欢迎回来') : '注册账号';
     failBox.classList.remove('show');   /* 换选项卡时清掉上一张表的失败提示 */
   }
 
@@ -81,6 +83,22 @@
       switchTab(el.dataset.tab);
     });
   });
+
+  /* ---------- 管理员模式：仅保留登录表单，视觉区分 ---------- */
+  if (ADMIN_MODE) {
+    document.title = '管理员登录 | 校园网 2.0';
+    document.body.classList.add('admin-auth-mode');
+    var adminBadge = document.getElementById('adminModeBadge');
+    if (adminBadge) adminBadge.hidden = false;
+    var pageSub = document.getElementById('pageSub');
+    if (pageSub) pageSub.textContent =
+      '仅限管理员账号；账密通过后需输入「腾讯身份验证器」6 位动态口令。';
+    var tabReg = document.getElementById('tabReg');
+    if (tabReg) tabReg.style.display = 'none';
+    var regHint = document.querySelector('#loginForm .switch-hint');
+    if (regHint) regHint.style.display = 'none';
+    switchTab('login');
+  }
 
   /* ---------- 密码 👁 显示/隐藏切换（练习①） ----------
      点一下：password ↔ text 互切，图标跟着换。
@@ -228,6 +246,12 @@
       if (res.ok) {
         /* 管理员两段式：账密通过后要求动态口令，暂不跳转 */
         if (res.data && res.data.mfaRequired) { showMfaStep(res.data.ticket); return; }
+        if (ADMIN_MODE && res.data.role !== 'admin' && res.data.role !== 'super') {
+          api.auth.logout();
+          failBox.textContent = '该账号不是管理员，请使用普通登录入口。';
+          failBox.classList.add('show');
+          return;
+        }
         successBox.textContent = '🎉 登录成功！欢迎回来，' + res.data.nickname + '。正在跳转…';
         successBox.classList.add('show');
         showBanner(res.data.nickname);
@@ -304,7 +328,8 @@
   function redirectTo() {
     var target = qs('redirect');
     setTimeout(function () {
-      location.href = target ? decodeURIComponent(target) : 'index.html';
+      location.href = target ? decodeURIComponent(target) :
+        (ADMIN_MODE ? 'admin.html' : 'index.html');
     }, 1200);
   }
 
@@ -313,6 +338,10 @@
       showBanner(res.data.nickname);
       document.getElementById('nickname').value = res.data.nickname;
       document.getElementById('loginEmail').value = res.data.email || '';
+      if (ADMIN_MODE && res.data.role !== 'admin' && res.data.role !== 'super') {
+        document.getElementById('userBannerText').textContent =
+          '当前登录账号不是管理员，请使用普通登录入口。';
+      }
     }
   });
 })();
