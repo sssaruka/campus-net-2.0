@@ -362,6 +362,8 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   check('真题卡片渲染 2 条 + meta 类型标注「仅登记」',
     ed.querySelectorAll('.exam-card').length >= 2 &&
     ed.body.textContent.indexOf('仅登记') > -1);
+  check('真题页不再展示下载量/点赞数',
+    ed.body.textContent.indexOf('⬇ ') < 0 && ed.body.textContent.indexOf('👍') < 0);
 
   /* 详情弹层：图片预览用 URL（dataUrl 字段装 URL） */
   const card = Array.from(ed.querySelectorAll('.exam-card'))[0] ||
@@ -416,6 +418,10 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
     bt.indexOf('第一条帖子') > -1 && bt.indexOf('高等数学') > -1,
     '公告' + (bt.indexOf('公告一') > -1) + '入口' + (bt.indexOf('请假申请') > -1) +
     '帖子' + (bt.indexOf('第一条帖子') > -1) + '真题' + (bt.indexOf('高等数学') > -1));
+  check('首页不再展示浏览热度/下载量/点赞数',
+    hd.body.textContent.indexOf('🔥') < 0 &&
+    hd.body.textContent.indexOf('⬇ ') < 0 &&
+    hd.body.textContent.indexOf('👍') < 0);
 
   /* ================= 游客默认学校（无选校弹层） ================= */
   const g1 = await makeDom('index.html', { routes: [

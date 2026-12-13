@@ -51,7 +51,6 @@
                  '<div class="path-route">' + esc(p.route) + '</div>' +
                '</div>' +
                '<div class="path-side">' +
-                 '<span>🔥 ' + esc(p.views || 0) + ' 次浏览</span>' +
                  '<span>更新 ' + esc(p.updated || '') + '</span>' +
                '</div>' +
              '</li>';

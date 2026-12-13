@@ -91,7 +91,7 @@
                '<div class="exam-sub">' + esc(e.course) + ' · ' + esc(e.term) + '</div>' +
                '<div class="exam-foot">' +
                  '<span>' + esc(e.uploader) + ' 上传</span>' +
-                 '<span>⬇ ' + esc(e.downloads || 0) + ' · 👍 ' + esc(e.likes || 0) + '</span>' +
+                 '<span>' + (e.file && e.file.kind === 'image' ? '图片可下载' : '仅登记') + '</span>' +
                '</div>' +
              '</div>';
     }).join('');
@@ -125,7 +125,7 @@
     document.getElementById('examMeta').innerHTML =
       '<span class="tag ' + catClass(e.category) + '">' + esc(e.category) + '</span>' +
       '<span>' + esc(e.term) + '</span><span>' + esc(e.uploader) + ' 上传</span>' +
-      '<span>⬇ ' + esc(e.downloads || 0) + '</span>';
+      '<span>' + (e.file && e.file.kind === 'image' ? '图片可下载' : '仅登记') + '</span>';
     var preview = document.getElementById('examPreview');
     if (e.file && e.file.kind === 'image' && e.file.dataUrl) {
       preview.innerHTML = '<img src="' + esc(e.file.dataUrl) + '" alt="真题预览">';
@@ -135,17 +135,46 @@
     }
     document.getElementById('examFail').classList.remove('show');
     document.getElementById('examModal').classList.add('show');
+    syncDownloadButton(e);
   }
 
-  document.getElementById('downloadBtn').onclick = function () {
-    if (!Auth.requireLogin()) return;
-    var btn = this;
+  function syncDownloadButton(e) {
+    var btn = document.getElementById('downloadBtn');
+    if (!btn) return;
+    if (!e || !e.file || e.file.kind !== 'image') {
+      btn.disabled = true;
+      btn.className = 'btn btn-outline btn-block';
+      btn.textContent = '仅登记 · 暂无可下载文件';
+      btn.onclick = null;
+      return;
+    }
+    btn.disabled = false;
+    btn.className = 'btn btn-primary btn-block';
+    if (!Auth.current()) {
+      btn.textContent = '登录后下载';
+      btn.onclick = function () { location.href = Auth.loginUrl('exams.html'); };
+      return;
+    }
+    btn.textContent = '下载';
+    btn.onclick = doDownload;
+  }
+
+  function doDownload() {
+    if (!state.current) return;
+    var btn = document.getElementById('downloadBtn');
     btn.disabled = true;
     btn.textContent = '获取中…';
     api.exams.download(state.current.id).then(function (res) {
-      btn.disabled = false;
-      btn.textContent = '⬇ 下载（需登录）';
-      if (!res.ok) { showFail('examFail', res.message); return; }
+      if (!res.ok) {
+        if (res.message === '请先登录') {
+          api.cache.clear();
+          location.href = Auth.loginUrl('exams.html');
+          return;
+        }
+        showFail('examFail', res.message);
+        syncDownloadButton(state.current);
+        return;
+      }
       var f = res.data.file;
       if (f.kind === 'image' && f.dataUrl) {
         var a = document.createElement('a');
@@ -155,17 +184,17 @@
         a.click();
         a.remove();
       } else {
-        showFail('examFail', '演示环境仅登记了文件信息（' + f.name + '），未存储文件内容');
+        showFail('examFail', '该资源仅登记了文件信息，暂不提供文件内容');
       }
-      fetchList();
-      openDetail(state.current.id);
+      syncDownloadButton(state.current);
     });
-  };
+  }
 
   /* ---------- 上传弹层 ---------- */
   document.getElementById('uploadBtn').onclick = function () {
     if (!Auth.requireLogin()) return;
     document.getElementById('uploadFail').classList.remove('show');
+    document.getElementById('uploadTip').classList.remove('show');
     document.getElementById('uploadModal').classList.add('show');
   };
 
@@ -219,11 +248,12 @@
       btn.disabled = false;
       btn.textContent = '提 交';
       if (!res.ok) { showFail('uploadFail', res.message); return; }
-      document.getElementById('uploadModal').classList.remove('show');
+      document.getElementById('uploadTip').innerHTML = '✅ ' + esc(res.data.message) +
+        '。可在 <a href="profile.html">个人中心 → 我的上传</a> 查看审核进度。';
+      document.getElementById('uploadTip').classList.add('show');
       document.getElementById('uploadForm').reset();
       state.pendingFile = null;
       document.getElementById('fileHint').textContent = FILE_HINT_DEFAULT;
-      alert(res.data.message + '（管理员审核通过后，所有人可见）');
       fetchList();
     });
   });
@@ -249,7 +279,9 @@
     }, 300);
   });
 
-  Auth.mountNavbar();
+  Auth.mountNavbar().then(function () {
+    if (state.current) syncDownloadButton(state.current);
+  });
   fetchList();
 
   /* 首页带 ?upload=1 进来时自动打开上传弹层 */

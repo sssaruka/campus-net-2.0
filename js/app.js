@@ -74,7 +74,6 @@
   function renderPaths() {
     var list = state.paths
       .filter(function (p) { return match(state.keyword, [p.name, p.route]); })
-      .sort(function (a, b) { return (b.views || 0) - (a.views || 0); })
       .slice(0, 5);
 
     document.getElementById('pathList').innerHTML = list.length
@@ -84,7 +83,7 @@
                    '<span class="mini-title">' + esc(p.name) + '</span>' +
                    '<span class="mini-sub">' + esc(p.route) + '</span>' +
                  '</span>' +
-                 '<span class="mini-extra">🔥 ' + esc(p.views) + '</span>' +
+                 '<span class="mini-extra">' + esc(p.category || '') + '</span>' +
                  '</a></li>';
         }).join('')
       : '<li class="mini-empty">暂无匹配的路径</li>';
@@ -94,7 +93,6 @@
   function renderExams() {
     var list = state.exams
       .filter(function (e) { return match(state.keyword, [e.course, e.title, e.category, e.term]); })
-      .sort(function (a, b) { return (b.downloads || 0) - (a.downloads || 0); })
       .slice(0, 5);
 
     document.getElementById('examList').innerHTML = list.length
@@ -104,7 +102,7 @@
                    '<span class="tag ' + catClass(e.category) + '">' + esc(e.course || e.category) + '</span>' +
                    '<span class="mini-sub">' + esc(e.term) + ' · ' + esc(e.uploader) + '</span>' +
                  '</span>' +
-                 '<span class="mini-extra">⬇ ' + esc(e.downloads) + ' · 👍 ' + esc(e.likes) + '</span>' +
+                 '<span class="mini-extra">' + (e.file && e.file.kind === 'image' ? '可下载' : '仅登记') + '</span>' +
                  '</a></li>';
         }).join('')
       : '<li class="mini-empty">暂无匹配的资源</li>';

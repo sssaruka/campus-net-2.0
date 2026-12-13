@@ -333,8 +333,7 @@
   function viewPaths() {
     var list = DB.paths
       .filter(function (p) { return state.filter.pathStatus === 'all' || p.status === state.filter.pathStatus; })
-      .filter(function (p) { return !state.kw.paths || (p.name + p.route).toLowerCase().indexOf(state.kw.paths.toLowerCase()) > -1; })
-      .sort(function (a, b) { return (b.views || 0) - (a.views || 0); });
+      .filter(function (p) { return !state.kw.paths || (p.name + p.route).toLowerCase().indexOf(state.kw.paths.toLowerCase()) > -1; });
 
     var rows = list.map(function (p) {
       var online = p.status === 'online';
@@ -342,7 +341,6 @@
         '<td class="cell-title">' + esc(p.name) + '</td>' +
         '<td class="cell-sub">' + esc(p.route) + '</td>' +
         '<td>' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" style="color:#40616E">打开链接</a>' : '<span class="cell-sub">未填写</span>') + '</td>' +
-        '<td>' + esc(p.views) + '</td>' +
         '<td>' + (online ? '<span class="badge badge-green">已上架</span>' : '<span class="badge badge-gray">已下架</span>') + '</td>' +
         '<td class="cell-sub">' + esc(p.updated) + '</td>' +
         '<td><div class="ops">' +
@@ -358,9 +356,9 @@
         selectHTML('filter-pathStatus', [['all', '全部状态'], ['online', '已上架'], ['offline', '已下架']], state.filter.pathStatus) +
         '<button class="btn btn-primary" data-act="path-new">＋ 新增路径</button>' +
       '</div><div class="table-wrap"><table class="data"><thead><tr>' +
-        '<th>路径名称</th><th>路径步骤</th><th>直达链接</th><th style="width:70px">浏览</th>' +
+        '<th>路径名称</th><th>路径步骤</th><th>直达链接</th>' +
         '<th style="width:80px">状态</th><th style="width:96px">更新时间</th><th style="width:200px">操作</th>' +
-      '</tr></thead><tbody>' + (rows || emptyRow(7)) + '</tbody></table></div></div>';
+      '</tr></thead><tbody>' + (rows || emptyRow(6)) + '</tbody></table></div></div>';
   }
 
   function pathForm(item) {
@@ -371,12 +369,10 @@
         { key: 'name', label: '路径名称', required: true, placeholder: '如：学生请假申请' },
         { key: 'route', label: '路径步骤', type: 'textarea', required: true, placeholder: '企业微信 → 工作台 → 学生事务服务 → 请假申请' },
         { key: 'url', label: '直达链接（可选）', placeholder: 'https://… 填写后前台可一键跳转' },
-        { key: 'views', label: '浏览热度', type: 'number', def: 0 },
         { key: 'status', label: '状态', type: 'select', options: [['online', '上架'], ['offline', '下架']], def: 'online' }
       ],
       onSubmit: function (d) {
         if (!d.name || !d.route) { toast('名称与路径步骤为必填项', 'err'); return false; }
-        d.views = Number(d.views) || 0;
         api.admin.savePath(item ? Object.assign({ id: item.id }, d) : d)
           .then(function (res) { handle(res, item ? '已保存' : '已新增路径'); });
       }
@@ -418,7 +414,6 @@
         '<td>' + statusBadge + '</td>' +
         '<td><label class="switch"><input type="checkbox" data-change="exam-visible" data-id="' + e.id + '"' +
           (e.visible ? ' checked' : '') + (e.status === 'approved' ? '' : ' disabled') + '><span></span></label></td>' +
-        '<td class="cell-sub">⬇ ' + esc(e.downloads) + '<br>👍 ' + esc(e.likes) + '</td>' +
         '<td class="cell-sub">' + esc(e.date) + '</td>' +
         '<td><div class="ops">' + ops + '</div></td></tr>';
     }).join('');
@@ -431,8 +426,8 @@
         '<button class="btn btn-primary" data-act="exam-new">＋ 录入真题</button>' +
       '</div><div class="table-wrap"><table class="data"><thead><tr>' +
         '<th>课程 / 标题</th><th>上传者</th><th style="width:130px">分类</th><th style="width:80px">审核</th>' +
-        '<th style="width:70px">展示</th><th style="width:80px">数据</th><th style="width:90px">上传日期</th><th style="width:250px">操作</th>' +
-      '</tr></thead><tbody>' + (rows || emptyRow(8)) + '</tbody></table></div>' +
+        '<th style="width:70px">展示</th><th style="width:90px">上传日期</th><th style="width:250px">操作</th>' +
+      '</tr></thead><tbody>' + (rows || emptyRow(7)) + '</tbody></table></div>' +
       '<p class="hint" style="margin-top:10px">说明：只有「已通过 + 展示开启」的真题才会出现在前台首页。</p></div>';
   }
 
