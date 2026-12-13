@@ -76,3 +76,12 @@ test('列表只含已审可见，dataUrl 为 /uploads URL，分类来自 categor
   assert.equal(res.body.data.list[0].file.kind, 'meta');
   assert.equal(res.body.data.list[0].file.dataUrl, undefined);
 });
+
+test('列表按日期倒序，而不是下载量', async () => {
+  await query(`INSERT INTO exams (school_id,title,course,category,uploader_id,uploader,
+      status,visible,file_kind,file_name,file_size,downloads,date)
+    VALUES (1,'旧卷','c','高数',1,'王','approved',1,'meta','f',1,999,'2026-10-01'),
+           (1,'新卷','c','高数',1,'王','approved',1,'meta','f',1,0,'2026-10-02')`);
+  const res = await req.get('/api/exams').set('Cookie', SCHOOL);
+  assert.deepEqual(res.body.data.list.map(e => e.title), ['新卷', '旧卷']);
+});

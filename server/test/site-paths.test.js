@@ -73,3 +73,11 @@ test('默认学校停用 → 游客回落下一个启用学校', async () => {
   assert.equal(res.body.data.paths.length, 1);
   assert.equal(res.body.data.paths[0].name, '路径2');
 });
+
+test('路径按更新时间倒序，而不是浏览量', async () => {
+  await query(`INSERT INTO paths (school_id,name,route,category,views,status,updated)
+    VALUES (1,'旧路径','x','教务学习',999,'online','2026-09-01'),
+           (1,'新路径','x','教务学习',0,'online','2026-10-01')`);
+  const res = await req.get('/api/paths');
+  assert.deepEqual(res.body.data.list.map(p => p.name), ['新路径', '路径1', '旧路径']);
+});

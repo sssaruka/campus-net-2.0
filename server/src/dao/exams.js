@@ -5,7 +5,7 @@ export async function listApproved(schoolId, { keyword = '', category = '' } = {
   const [rows] = await query(
     `SELECT * FROM exams WHERE school_id=? AND status='approved' AND visible=1
        AND (?='' OR category=?) AND (?='' OR LOWER(CONCAT(title,' ',course,' ',category,' ',term)) LIKE ?)
-     ORDER BY downloads DESC`, [schoolId, category, category, kw, `%${kw}%`]);
+     ORDER BY date DESC, id DESC`, [schoolId, category, category, kw, `%${kw}%`]);
   return rows;
 }
 

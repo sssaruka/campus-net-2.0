@@ -5,7 +5,7 @@ export async function listOnline(schoolId, { keyword = '', category = '' } = {})
   const [rows] = await query(
     `SELECT * FROM paths WHERE school_id=? AND status='online'
        AND (?='' OR category=?) AND (?='' OR LOWER(CONCAT(name,' ',route)) LIKE ?)
-     ORDER BY views DESC`, [schoolId, category, category, kw, `%${kw}%`]);
+     ORDER BY updated DESC, id DESC`, [schoolId, category, category, kw, `%${kw}%`]);
   return rows;
 }
 
