@@ -134,7 +134,7 @@
       renderProfile();
       ok.textContent = '✅ 资料已保存';
       ok.classList.add('show');
-      api.auth.me().then(function () { Auth.mountNavbar(); });
+      Auth.mountNavbar();
     });
   });
 

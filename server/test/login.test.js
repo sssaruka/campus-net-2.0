@@ -103,3 +103,21 @@ test('登录接口限流：超 10 次/分钟返回 429', async () => {
   }
   assert.equal(last.status, 429);
 });
+
+test('me 读取不占用登录限流：连续 12 次不 429', async () => {
+  authLimiter.reset();
+  const results = [];
+  for (let i = 0; i < 12; i++) results.push(await req.get('/api/auth/me'));
+  assert.ok(results.every(r => r.status !== 429),
+    results.map(r => r.status).join(','));
+  assert.equal(results[0].body.data, null);
+});
+
+test('登录 POST 仍受 10 次/分钟限流', async () => {
+  authLimiter.reset();
+  for (let i = 0; i < 10; i++)
+    await req.post('/api/auth/login').send({ email: 'nobody@x.c', password: 'bad' });
+  const blocked = await req.post('/api/auth/login')
+    .send({ email: 'nobody@x.c', password: 'bad' });
+  assert.equal(blocked.status, 429);
+});

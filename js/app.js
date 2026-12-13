@@ -137,7 +137,7 @@
   /* ---------- ⑤ 校园社区 ---------- */
   function renderPosts() {
     document.getElementById('boardTabs').innerHTML = state.boards.map(function (b) {
-      return '<button type="button" class="board-tab' + (b === state.board ? ' active' : '') + '">' + b + '</button>';
+      return '<button type="button" class="board-tab' + (b === state.board ? ' active' : '') + '">' + esc(b) + '</button>';
     }).join('');
 
     var list = state.posts

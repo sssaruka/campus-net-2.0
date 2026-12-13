@@ -276,12 +276,17 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
 
   const titles = ['第一条帖子', '第二条帖子', '第三条帖子'];
   for (const t of titles) {
+    cd.getElementById('newPostBtn').click();
+    await sleep(10);
     cd.getElementById('postTitle').value = t;
     cd.getElementById('postContent').value = '内容：' + t + '，包含 keyword123';
     submit(cw, cd.getElementById('postForm'));
     await sleep(30);
   }
-  check('T2 连发 3 条 → 提示待审核', cd.getElementById('postTip').textContent.indexOf('待管理员审核') > -1);
+  check('T2 连发 3 条 → 页面提示待审核',
+    cd.getElementById('communityTip').textContent.indexOf('待管理员审核') > -1);
+  check('T2 提交成功后弹窗关闭',
+    !cd.getElementById('postModal').classList.contains('show'));
   check('T2 待审核帖子前台不可见', cd.querySelectorAll('.community-post').length === 0);
   const postCalls = cw.__fetchLog.filter((x) => x.method === 'POST' && x.url.indexOf('/api/posts') > -1);
   check('T2 发帖走 POST /api/posts（3 次，带标题与正文）',
@@ -359,6 +364,13 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   check('回帖提交后立即上墙（返回的新 post 渲染）',
     pd.body.textContent.indexOf('板凳') > -1);
 
+  const p2 = await makeDom('post.html?id=33', { me: { ok: true, data: WANG }, routes: [
+    { m: 'GET', p: '/api/posts/33', body: detail } ] });
+  const p2d = p2.dom.window.document;
+  await sleep(150);
+  check('Cookie 会话语义：缓存为空时回帖表单仍可见',
+    !p2d.getElementById('replyForm').classList.contains('reply-hidden'));
+
   /* ================= 真题资源库 ================= */
   const examList = { ok: true, data: { list: [
     { id: '11', title: '高数期末卷', course: '高等数学 A（一）', category: '高等数学',
@@ -401,6 +413,13 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
   if (dlBtn) { dlBtn.click(); await sleep(50); }
   const dlCalls = ew.__fetchLog.filter((x) => x.url.indexOf('/api/exams/11/download') > -1);
   check('下载触发 POST /api/exams/11/download（登录计数）', dlCalls.length >= 1);
+
+  const e2 = await makeDom('exams.html?upload=1', { me: { ok: true, data: WANG }, routes: [
+    { m: 'GET', p: '/api/exams', body: examList } ] });
+  const e2d = e2.dom.window.document;
+  await sleep(200);
+  check('Cookie 会话语义：?upload=1 在缓存为空时仍打开上传弹层',
+    e2d.getElementById('uploadModal').classList.contains('show'));
 
   /* ================= 首页聚合 ================= */
   const homeData = { ok: true, data: {

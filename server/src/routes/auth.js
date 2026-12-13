@@ -13,7 +13,6 @@ import { issueMfaTicket, peekMfaTicket, consumeMfaTicket,
 export const authRouter = Router();
 
 export const authLimiter = rateLimit();
-authRouter.use(authLimiter);
 
 function setSidCookie(res, sid) {
   res.setHeader('Set-Cookie',
@@ -66,7 +65,7 @@ authRouter.put('/profile', requireLogin, async (req, res, next) => {
 });
 
 /* 注册：选校 + 后缀校验 + pending，不建会话 */
-authRouter.post('/register', async (req, res, next) => {
+authRouter.post('/register', authLimiter, async (req, res, next) => {
   try {
     const { schoolCode, nickname, email, password } = req.body || {};
     if (!nickname || !email || !password)
@@ -90,7 +89,7 @@ authRouter.post('/register', async (req, res, next) => {
 });
 
 /* 登录：学生直登；管理员两段式（先账密换 ticket） */
-authRouter.post('/login', async (req, res, next) => {
+authRouter.post('/login', authLimiter, async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
     const user = await findByEmail(email || '');
@@ -116,7 +115,7 @@ authRouter.post('/login', async (req, res, next) => {
 });
 
 /* 管理员第二步：ticket + 动态码 → 建会话（错码不销毁 ticket；成功才一次性消费；防重放） */
-authRouter.post('/login/mfa', async (req, res, next) => {
+authRouter.post('/login/mfa', authLimiter, async (req, res, next) => {
   try {
     const ticket = String((req.body || {}).ticket || '');
     const userId = peekMfaTicket(ticket);

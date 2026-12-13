@@ -286,7 +286,9 @@
 
   /* 首页带 ?upload=1 进来时自动打开上传弹层 */
   if (qs('upload') === '1') {
-    if (Auth.current()) document.getElementById('uploadModal').classList.add('show');
-    else location.href = Auth.loginUrl('exams.html?upload=1');
+    Auth.ready().then(function () {
+      if (Auth.current()) document.getElementById('uploadModal').classList.add('show');
+      else location.href = Auth.loginUrl('exams.html?upload=1');
+    });
   }
 })();

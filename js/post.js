@@ -105,7 +105,7 @@
     });
   });
 
-  Auth.mountNavbar();
+  Auth.mountNavbar().then(renderReplyForm);
 
   if (!postId) {
     post = null;

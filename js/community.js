@@ -153,9 +153,11 @@
 
     api.posts.create({ board: board, title: title, content: content }).then(function (res) {
       if (res.ok) {
-        tip.innerHTML = '✅ ' + esc(res.data.message) +
+        var pageTip = document.getElementById('communityTip');
+        pageTip.innerHTML = '✅ ' + esc(res.data.message) +
           '。可在 <a href="profile.html">个人中心 → 我的帖子</a> 查看审核进度。';
-        tip.classList.add('show');
+        pageTip.classList.add('show');
+        document.getElementById('postModal').classList.remove('show');
         document.getElementById('postTitle').value = '';
         document.getElementById('postContent').value = '';
         fetchList();

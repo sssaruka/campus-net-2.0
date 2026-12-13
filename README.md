@@ -16,8 +16,8 @@
 
 | 目录 | 作用 |
 | --- | --- |
-| `*.html + js/` | 前端 7 页；`js/api.js` 是唯一数据门面（fetch），页面不碰后端细节 |
-| `server/` | Express 后端：`src/routes`（业务+权限）→ `src/dao`（纯 SQL）；`scripts/seed.js` 播种；`test/` 70 个接口测试 |
+| `*.html + js/` | 前端 8 页；`js/api.js` 是唯一数据门面（fetch），页面不碰后端细节 |
+| `server/` | Express 后端：`src/routes`（业务+权限）→ `src/dao`（纯 SQL）；`scripts/seed.js` 播种；`test/` 87 个接口测试 |
 | `deploy/` | nginx 站点配置 + pm2 配置（部署手册见 `docs/deploy.md`） |
 | `docs/` | 需求文档 / 架构设计 / 实施计划 / 部署手册 |
 
@@ -67,8 +67,8 @@ npm start                      # 127.0.0.1:3000
 ## 测试
 
 ```bash
-cd server && npm test                      # 70 个接口测试（连 campus_net_test 库）
-node .workbuddy/smoke-test-dynamic.js      # 前端冒烟 45 项（JSDOM + fetch stub）
+cd server && npm test                      # 87 个接口测试（连 campus_net_test 库）
+node .workbuddy/smoke-test-dynamic.js      # 前端冒烟 66 项（JSDOM + fetch stub）
 ```
 
 ## 部署

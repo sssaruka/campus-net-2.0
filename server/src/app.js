@@ -14,6 +14,8 @@ import { postsRouter } from './routes/posts.js';
 import { adminRouter } from './routes/admin.js';
 
 export const app = express();
+/* 位于 nginx 之后；信任一层代理，用于限流按真实客户端 IP 计数 */
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '64kb' }));
 
 /* health 在中间件之前注册：探活不碰会话/学校/数据库 */
