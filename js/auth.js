@@ -80,6 +80,8 @@
           card.appendChild(logout);
         }
       } else {
+        if (name) name.textContent = '你好，同学';
+        if (sub) sub.textContent = '登录后可上传真题、发帖交流';
         btn.textContent = '立即登录';
         btn.setAttribute('href', Auth.loginUrl('index.html'));
         btn.onclick = null;

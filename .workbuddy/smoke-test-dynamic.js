@@ -52,8 +52,9 @@ function makeDom(fileWithSearch, extra) {
       { code: 'univ', name: '示范大学' }, { code: 'demo', name: '演示学院' }] } },
     { m: 'GET', p: '/api/schools/current', body: { ok: true,
       data: { code: 'univ', name: '示范大学' } } },
-    { m: 'GET', p: '/api/auth/me', body: extra && extra.session
-      ? { ok: true, data: extra.session } : { ok: true, data: null } }
+    { m: 'GET', p: '/api/auth/me', body: extra && extra.me !== undefined ? extra.me
+      : (extra && extra.session ? { ok: true, data: extra.session }
+        : { ok: true, data: null }) }
   ];
   const routes = defaults.concat((extra && extra.routes) || []);
   const plainRoutes = JSON.parse(JSON.stringify(routes));  /* 函数体路由构造后再补 */
@@ -387,6 +388,23 @@ const WANG = { id: '5', nickname: '王同学', email: 'wang@demo.edu', role: 'st
     exams: [examList.data.list[0]],
     posts: [mkPost('31', '第一条帖子', 10)]
   } };
+
+  /* ================= 会话过期（/me 返回 null）→ 用户卡回退游客文案 ================= */
+  const x1 = await makeDom('index.html', { session: WANG, me: { ok: true, data: null },
+    routes: [{ m: 'GET', p: '/api/site/home', body: homeData }] });
+  await sleep(200);
+  const xd = x1.dom.window.document;
+  check('会话过期后用户卡回退游客文案',
+    xd.querySelector('.user-card .user-name').textContent === '你好，同学' &&
+    xd.querySelector('.user-card .user-sub').textContent === '登录后可上传真题、发帖交流' &&
+    xd.querySelector('.user-card a.btn').textContent === '立即登录',
+    xd.querySelector('.user-card .user-name').textContent + ' / ' +
+    xd.querySelector('.user-card .user-sub').textContent + ' / ' +
+    xd.querySelector('.user-card a.btn').textContent);
+  check('会话过期后导航与用户卡清除登录痕迹',
+    !xd.querySelector('.auth-hello') && !xd.querySelector('.user-card-logout') &&
+    !xd.getElementById('schoolSwitch'));
+
   const h1 = await makeDom('index.html', { routes: [
     { m: 'GET', p: '/api/site/home', body: homeData } ] });
   const hd = h1.dom.window.document;
