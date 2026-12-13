@@ -47,3 +47,11 @@ export async function listAll(schoolId) {
 export const updateMeta = (id, title, course, term, category) =>
   query(`UPDATE exams SET title=?, course=?, term=?, category=? WHERE id=?`,
     [title, course, term, category, id]);
+
+export async function listMine(schoolId, uploaderId) {
+  if (!schoolId) return [];
+  const [rows] = await query(
+    `SELECT * FROM exams WHERE school_id=? AND uploader_id=?
+     ORDER BY date DESC, id DESC`, [schoolId, uploaderId]);
+  return rows;
+}

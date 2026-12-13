@@ -123,3 +123,23 @@ export async function adminUpdate(id, d) {
   vals.push(id);
   await query(`UPDATE users SET ${fields.join(', ')} WHERE id=?`, vals);
 }
+
+/* 个人中心：可编辑字段与只读上下文的合并视图 */
+export function profileUser(u) {
+  return { id: u.id, nickname: u.nickname, email: u.email, name: u.name || '',
+    sid: u.sid || '', college: u.college || '', degree: u.degree || '',
+    year: u.year || '', role: u.role,
+    status: STATUS_CN[u.status_db] || STATUS_CN[u.status],
+    school: u.school_code ? { code: u.school_code, name: u.school_name } : null };
+}
+
+/* 自改资料：只允许 nickname/name/sid/college/degree/year */
+export async function updateProfile(id, d) {
+  const fields = [], vals = [];
+  for (const k of ['nickname', 'name', 'sid', 'college', 'degree', 'year']) {
+    if (d[k] !== undefined) { fields.push(`${k}=?`); vals.push(d[k]); }
+  }
+  if (!fields.length) return;
+  vals.push(id);
+  await query(`UPDATE users SET ${fields.join(', ')} WHERE id=?`, vals);
+}

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
-import { pubUser, findUserWithContext, findByEmail,
-         createUser, emailExists, updateTotpStep } from '../dao/users.js';
+import { requireLogin } from '../middleware/auth.js';
+import { pubUser, findUserWithContext, findByEmail, createUser, emailExists,
+         updateTotpStep, profileUser, updateProfile } from '../dao/users.js';
 import { findByCode } from '../dao/schools.js';
 import { createSession, removeSession } from '../dao/sessions.js';
 import { rateLimit } from '../middleware/rateLimit.js';
@@ -21,6 +22,48 @@ function setSidCookie(res, sid) {
 
 authRouter.get('/me', (req, res) =>
   res.json({ ok: true, data: req.user ? pubUser(req.user) : null }));
+
+authRouter.get('/profile', requireLogin, (req, res) => {
+  res.json({ ok: true, data: profileUser(req.user) });
+});
+
+authRouter.put('/profile', requireLogin, async (req, res, next) => {
+  try {
+    const src = req.body || {};
+    const d = {};
+    if (src.nickname !== undefined) {
+      const v = String(src.nickname).trim();
+      if (v.length < 2 || v.length > 16)
+        return res.status(400).json({ ok: false, message: '昵称需要 2～16 个字符' });
+      d.nickname = v;
+    }
+    for (const [key, max] of [['name', 50], ['sid', 20], ['college', 50]]) {
+      if (src[key] !== undefined) {
+        const v = String(src[key]).trim();
+        if (v.length > max)
+          return res.status(400).json({ ok: false, message: `${key} 过长` });
+        d[key] = v;
+      }
+    }
+    if (src.degree !== undefined) {
+      const v = String(src.degree).trim();
+      if (v && ['本科', '硕士', '博士'].indexOf(v) < 0)
+        return res.status(400).json({ ok: false, message: '学历不合法' });
+      d.degree = v;
+    }
+    if (src.year !== undefined) {
+      const v = String(src.year).trim();
+      if (v && !/^\d{4}$/.test(v))
+        return res.status(400).json({ ok: false, message: '入学年份需为 4 位数字' });
+      d.year = v;
+    }
+    if (!Object.keys(d).length)
+      return res.status(400).json({ ok: false, message: '没有可更新的字段' });
+    await updateProfile(req.user.id, d);
+    const user = await findUserWithContext(req.user.id);
+    res.json({ ok: true, data: profileUser(user) });
+  } catch (e) { next(e); }
+});
 
 /* 注册：选校 + 后缀校验 + pending，不建会话 */
 authRouter.post('/register', async (req, res, next) => {

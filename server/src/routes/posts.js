@@ -15,6 +15,13 @@ postsRouter.get('/', requireSchool, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+postsRouter.get('/mine', requireLogin, async (req, res, next) => {
+  try {
+    const rows = req.school ? await dao.listMine(req.school.id, req.user.id) : [];
+    res.json({ ok: true, data: rows.map(p => postRow(p, [])) });
+  } catch (e) { next(e); }
+});
+
 postsRouter.get('/:id', requireSchool, async (req, res, next) => {
   try {
     const p = await dao.findById(req.school.id, Number(req.params.id));

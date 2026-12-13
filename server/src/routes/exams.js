@@ -34,6 +34,13 @@ examsRouter.get('/', requireSchool, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+examsRouter.get('/mine', requireLogin, async (req, res, next) => {
+  try {
+    const rows = req.school ? await dao.listMine(req.school.id, req.user.id) : [];
+    res.json({ ok: true, data: rows.map(examRow) });
+  } catch (e) { next(e); }
+});
+
 examsRouter.post('/:id/download', requireSchool, requireLogin, async (req, res, next) => {
   try {
     const e = await dao.findApprovedVisible(req.school.id, Number(req.params.id));

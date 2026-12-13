@@ -73,3 +73,11 @@ export const updateStatus = (id, status) =>
 export const deletePost = async id => query(`DELETE FROM posts WHERE id=?`, [id]);
 
 export const deleteReply = async id => query(`DELETE FROM replies WHERE id=?`, [id]);
+
+export async function listMine(schoolId, authorId) {
+  if (!schoolId) return [];
+  const [rows] = await query(
+    `SELECT * FROM posts WHERE school_id=? AND author_id=?
+     ORDER BY created_at DESC, id DESC`, [schoolId, authorId]);
+  return rows;
+}
